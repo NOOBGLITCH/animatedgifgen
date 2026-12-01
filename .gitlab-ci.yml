@@ -4,9 +4,10 @@ stages:
 fetch-playlists:
   stage: fetch
   image: python:3.13-slim
-  only:
-    - schedules
-    - main
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "schedule"'
+    - if: '$CI_COMMIT_BRANCH == "master"'
+    - if: '$CI_COMMIT_BRANCH == "main"'
   variables:
     CF_API_TOKEN: "$CF_API_TOKEN"
   before_script:
