@@ -1,0 +1,19 @@
+stages:
+  - fetch
+
+fetch-playlists:
+  stage: fetch
+  image: python:3.13-slim
+  only:
+    - schedules
+    - main
+  variables:
+    CF_API_TOKEN: "$CF_API_TOKEN"
+  before_script:
+    - pip install --no-cache-dir requests cryptography
+  script:
+    - python playlist.py --out playlists
+  artifacts:
+    paths:
+      - playlists/
+    expire_in: 1 day
