@@ -624,6 +624,55 @@ def serve(summary, port=8080):
         server.server_close()
 
 
+# Cloudflare API settings for auto-upload (worker reads these from KV)
+CF_ACCOUNT_ID = "845d638d02c896c498bdd27eb06479a0"
+CF_KV_NAMESPACE = "0c1901e7e1d74c32904bba8988f7d703"
+CF_API_TOKEN = os.environ.get("CF_API_TOKEN", "")
+CF_KV_KEY = "catalog:PLUGX"
+
+
+def upload_to_worker(playlists, by_playlist, channels):
+    """Upload generated catalog to Cloudflare KV so the worker serves fresh data."""
+    if not CF_API_TOKEN:
+        print("[i] CF_API_TOKEN not set; skipping worker upload.", file=sys.stderr)
+        return False
+    providers = {}
+    for playlist in playlists:
+        pid = playlist.get("id")
+        slug_map = {
+            1:"jiohotstar", 2:"jiomblive", 3:"sonyliv", 4:"vzy", 5:"fancode",
+            6:"slivevents", 7:"willow", 8:"jiostb", 10:"yupptv", 12:"sunnext",
+            13:"dangal", 14:"wowkidz", 16:"opplex", 17:"zee5", 21:"tataplay",
+            22:"primevideo", 26:"fancode",
+        }
+        name = (playlist.get("name") or "").lower()
+        slug = slug_map.get(pid) or name.replace(" ", "").replace("+", "")
+        if "prime" in name:
+            slug = "primevideo"
+        providers[slug] = [enrich(ch) for ch in by_playlist.get(pid, [])]
+    all_m3u = ""
+    try:
+        with open(os.path.join(OUT_DIR, "all_playlists.m3u"), "r", encoding="utf-8") as fh:
+            all_m3u = fh.read()
+    except OSError:
+        pass
+    payload = json.dumps({"providers": providers, "all_m3u": all_m3u}, ensure_ascii=False)
+    url = "https://api.cloudflare.com/client/v4/accounts/{}/storage/kv/namespaces/{}/values/{}".format(
+        CF_ACCOUNT_ID, CF_KV_NAMESPACE, CF_KV_KEY)
+    try:
+        r = SESSION.put(url, data=payload.encode("utf-8"),
+                        headers={"Authorization": "Bearer " + CF_API_TOKEN,
+                                 "Content-Type": "application/json"}, timeout=TIMEOUT)
+        if r.ok:
+            print("[i] Uploaded {} providers / {} channels to worker KV.".format(
+                len(providers), len(channels)), file=sys.stderr)
+            return True
+        print("[!] Upload failed: HTTP {} {}".format(r.status_code, r.text[:200]), file=sys.stderr)
+    except Exception as e:
+        print("[!] Upload error: {}".format(e), file=sys.stderr)
+    return False
+
+
 def main():
     global OUT_DIR
 
@@ -672,6 +721,7 @@ def main():
 
     files = write_files(catalog, playlists, categories, sub_categories,
                         channels, by_playlist, cat_names)
+    upload_to_worker(playlists, by_playlist, channels)
     summary = build_summary(playlists, categories, channels, by_playlist, files)
 
     with open(os.path.join(OUT_DIR, "summary.json"), "w", encoding="utf-8") as fh:
