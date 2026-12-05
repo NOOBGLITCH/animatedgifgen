@@ -2,7 +2,10 @@
 """Offline tests for the universal decrypter (no network required)."""
 
 import base64
+import json
+import struct
 import sys
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -172,3 +175,121 @@ def test_record_status_values():
     assert d.record_status({"decrypted": {"urls": ["u"]}}) == "1 payload URL(s)"
     assert d.record_status({"error": "boom"}) == "error"
     assert d.record_status({}) == "no payload"
+
+
+def _aes_mode_encrypt(data: bytes, key: bytes, mode_name: str,
+                      iv: bytes | None = None) -> bytes:
+    mode = d.modes.ECB() if mode_name == "ECB" else getattr(d.modes, mode_name)(iv)
+    enc = d.Cipher(d.algorithms.AES(key), mode).encryptor()
+    return enc.update(data) + enc.finalize()
+
+
+def test_generic_aes_ecb_and_hex_payload():
+    key = b"0123456789abcdef"
+    plain = '{"mode": "ecb"}'
+    ct = _aes_mode_encrypt(pkcs7(plain.encode()), key, "ECB")
+    assert d.decrypt_generic_aes(base64.b64encode(ct).decode(), key, key) == plain
+    assert d.decrypt_generic_aes(ct.hex(), key, key) == plain
+
+
+def test_generic_aes_ctr_payload():
+    key = b"K" * 32
+    iv = b"I" * 16
+    plain = '[{"title": "ctr"}]'
+    ct = _aes_mode_encrypt(plain.encode(), key, "CTR", iv)
+    payload = base64.b64encode(ct).decode()
+    assert d.decrypt_generic_aes(payload, key, iv) == plain
+
+
+def test_xor_candidate_bruteforce():
+    plain = '{"xor": true}'
+    kb = b"secretkey123"
+    raw = bytes(b ^ kb[i % len(kb)] for i, b in enumerate(plain.encode()))
+    payload = base64.b64encode(raw).decode()
+    assert d.decrypt_with_candidates(payload, [kb]) == plain
+
+
+def test_castle_key_from_dex_candidate():
+    api_key = base64.b64encode(b"castle-api-material-123").decode()
+    key = d.castle_derive_key(api_key)
+    plain = '{"castle": 1}'
+    payload = base64.b64encode(
+        d.aes_encrypt(pkcs7(plain.encode()), key, key)).decode()
+    assert d.decrypt_castle(payload, api_key) == plain
+    ctx = {"candidates": [api_key.encode("latin-1")]}
+    assert d.decrypt_scheme(payload, "castle", ctx) == plain
+    info = {"keyCandidates": [api_key, "not a key!", "short"],
+            "fillArrays": []}
+    assert d.castle_api_key_candidates(info) == [api_key]
+
+
+def _minimal_dex(strings: list[str]) -> bytes:
+    table_off = 0x70
+    header = bytearray(table_off + 4 * len(strings))
+    header[0:4] = b"dex\n"
+    struct.pack_into("<I", header, 0x38, len(strings))
+    struct.pack_into("<I", header, 0x3C, table_off)
+    blob = bytearray(header)
+    offsets = []
+    for s in strings:
+        offsets.append(len(blob))
+        raw = s.encode()
+        assert len(raw) < 128
+        blob += bytes([len(raw)]) + raw + b"\x00"
+    for i, off in enumerate(offsets):
+        struct.pack_into("<I", blob, table_off + i * 4, off)
+    return bytes(blob)
+
+
+def test_inspect_cs3_merges_multiple_dex_files(tmp_path):
+    path = tmp_path / "Multi.cs3"
+    with zipfile.ZipFile(path, "w") as zf:
+        zf.writestr("manifest.json", json.dumps(
+            {"name": "Multi", "version": 3,
+             "pluginClassName": "com.example.Multi"}))
+        zf.writestr("classes.dex", _minimal_dex(["https://a.example.com"]))
+        zf.writestr("classes2.dex", _minimal_dex(
+            ["/cats.txt", "0123456789abcdef"]))
+    info = d.inspect_cs3(path)
+    assert info["dexFiles"] == ["classes.dex", "classes2.dex"]
+    assert "https://a.example.com" in info["urls"]
+    assert "/cats.txt" in info["endpointPaths"]
+    assert "0123456789abcdef" in info["keyCandidates"]
+    assert info["sha256"]
+
+
+def test_report_totals_and_merged_m3u(tmp_path):
+    records = [
+        {"name": "JioTVPlusProvider",
+         "decrypted": {"channels": 2, "categories": 0, "events": 0}},
+        {"name": "PlayZTVProvider",
+         "decrypted": {"categories": 5, "events": 4, "channels": 0,
+                       "urls": ["https://x/y.m3u"]}},
+    ]
+    assert d.report_totals(records) == {
+        "categories": 5, "events": 4, "channels": 2, "payloadUrls": 1}
+    dec_dir = tmp_path / "cs3_decrypted"
+    plugin_dir = dec_dir / "JioTVPlusProvider"
+    plugin_dir.mkdir(parents=True)
+    duplicate = {"name": "News", "url": "https://x/news.m3u8",
+                 "group": "News", "logo": ""}
+    (plugin_dir / "data.json").write_text(json.dumps(
+        {"channels": [duplicate, duplicate]}), encoding="utf-8")
+    out = d.export_merged_m3u(records, dec_dir, tmp_path / "all.m3u")
+    text = out.read_text(encoding="utf-8")
+    assert text.startswith("#EXTM3U")
+    assert text.count("#EXTINF") == 1
+    assert 'group-title="News"' in text
+
+
+def test_load_cached_plugin_data(tmp_path):
+    plugin_dir = tmp_path / "PlayZTVProvider"
+    plugin_dir.mkdir(parents=True)
+    (plugin_dir / "data.json").write_text(json.dumps(
+        {"base": "https://b", "categories": [{}], "events": [],
+         "channels": [], "payloads": {"categories": "[]"}}),
+        encoding="utf-8")
+    cached = d.load_cached_plugin_data(plugin_dir)
+    assert cached["categories"] == 1
+    assert cached["payloads"] == ["categories"]
+    assert d.load_cached_plugin_data(tmp_path / "missing") is None

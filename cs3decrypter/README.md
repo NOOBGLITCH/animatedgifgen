@@ -119,14 +119,37 @@ python3 decryptor.py --fetch-all --jobs 8 --skip megaplay,castle --quiet
 python3 decryptor.py --fetch-all --refresh          # ignore cached .cs3
 python3 decryptor.py --fetch-all --no-probe         # skip DEX probing
 python3 decryptor.py --fetch-all --probe-limit 12   # probe more DEX endpoints
+
+# preview a repo without downloading anything
+python3 decryptor.py --list-repo
+python3 decryptor.py --list-repo --json --only playztv,sktech
+
+# re-run instantly from earlier decrypted output + merged playlist
+python3 decryptor.py --fetch-all --reuse --m3u-out output/all_channels.m3u
+
+# CI-friendly: fail if any plugin fails
+python3 decryptor.py --fetch-all --strict
 ```
 
 Batch flags: `--jobs N`, `--only a,b`, `--skip a,b`, `--refresh`,
-`--no-probe`, `--probe-limit N`, `--quiet`. Downloads verify `fileSize`
+`--no-probe`, `--probe-limit N`, `--quiet`, `--reuse`, `--strict`,
+`--m3u-out FILE`, `--no-verify-hash`. Downloads verify `fileSize`
 and `sha256-` `fileHash` when the repo provides them. Known providers try
-every discovered base URL (Firebase → known bases) and keep partial
-results; unknown plugins probe DEX base URLs × endpoint paths, then
-absolute `.txt/.json/.m3u` URLs, rejecting HTML error pages.
+every discovered base URL (Firebase → known bases, cached per run) and
+keep partial results; unknown plugins probe DEX base URLs × endpoint
+paths, then absolute `.txt/.json/.m3u` URLs in parallel, rejecting HTML
+error pages. HTTP reuses connections per thread, only retries 429/5xx
+and network errors (with backoff), and never retries 404s.
+
+Exit codes: `0` at least one plugin decrypted, `1` none decrypted (or
+any failure with `--strict`), `2` no plugins matched.
+
+`--reuse` skips provider/DEX network fetches when a previous run left a
+valid `data.json`/`payloads.json`, which makes repeat runs near-instant.
+
+Reports (`cs3_report.json`) include `generatedAt`, `durationSeconds`,
+per-plugin `seconds`, and batch `totals` (categories/events/channels/
+payload URLs).
 
 Output layout:
 
@@ -139,8 +162,9 @@ output/
 │       ├── data.json          decrypted categories/events
 │       ├── categories.txt
 │       └── events.txt
-├── cs3_report.json            machine-readable summary
-└── cs3_report.md              human-readable summary
+├── cs3_report.json            machine-readable summary (+ totals, timing)
+├── cs3_report.md              human-readable summary
+└── all_channels.m3u           only with --m3u-out (merged, de-duplicated)
 ```
 
 Live results from the default repo:
@@ -161,7 +185,9 @@ Live results from the default repo:
 # list every supported scheme and all recovered keys
 python3 decryptor.py --provider list
 
-# inspect one plugin: manifest, URLs, user agents, crypto strings, key candidates
+# inspect one plugin: manifest, SHA-256, provider guess, base URLs,
+# endpoint paths, probe URLs, user agents, crypto strings, key candidates
+# (all classes*.dex files are merged)
 python3 decryptor.py --cs3 PlayZTVProvider.cs3
 python3 decryptor.py --cs3 PlayZTVProvider.cs3 --json
 
@@ -169,6 +195,8 @@ python3 decryptor.py --cs3 PlayZTVProvider.cs3 --json
 python3 decryptor.py --scan /path/to/plugins
 
 # decrypt an unknown payload using key candidates found in a plugin DEX
+# (tries CBC/ECB/CTR/CFB/OFB + repeating XOR, base64 or hex payloads;
+#  CastleTV API keys are also auto-discovered from DEX literals)
 python3 decryptor.py --file payload.txt --cs3 UnknownProvider.cs3
 ```
 

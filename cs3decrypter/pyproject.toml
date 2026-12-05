@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "cs3decrypter"
-version = "2.0.0"
+version = "2.1.0"
 description = "Standalone Python tools for CloudStream .cs3 plugins and CNCVerse encrypted payloads"
 readme = "README.md"
 requires-python = ">=3.9"

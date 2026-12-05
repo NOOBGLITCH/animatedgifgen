@@ -62,7 +62,10 @@ constants recovered from the plugin DEX.
 
 - Scheme: AES-CBC whose key is derived from the base64 API key + `T!BgJB`;
   IV equals the derived key.
-- Requires the API key at runtime (`--api-key` or `--key`).
+- Requires the API key at runtime (`--api-key` or `--key`), or a
+  DEX-discovered base64 candidate: batch probing and `--cs3` candidate
+  mode automatically try every plausible base64 literal from the plugin's
+  DEX (`castle_api_key_candidates`).
 
 ## Sportzx
 

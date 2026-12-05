@@ -20,6 +20,11 @@ Universal tools:
     python3 decryptor.py --file payload.txt        # auto-decrypt one file
     python3 decryptor.py --file payload --scheme sportzx
     python3 decryptor.py --file payload --cs3 Plugin.cs3   # discover keys from DEX
+    python3 decryptor.py --list-repo                 # preview repo plugins
+    python3 decryptor.py --fetch-all                 # download + decrypt ALL .cs3
+    python3 decryptor.py --fetch-all --jobs 8 --only playztv,sktech
+    python3 decryptor.py --fetch-all --reuse --m3u-out output/all.m3u
+    python3 decryptor.py --scan ./plugins --decrypt  # local batch, no downloads
 
 Provider reports:
 
@@ -59,6 +64,9 @@ import json
 import re
 import struct
 import sys
+import threading
+import time
+import urllib.error
 import urllib.request
 import uuid
 import zipfile
@@ -406,6 +414,57 @@ def aes_decrypt(data: bytes, key: bytes, iv: bytes, check_padding: bool = True) 
 def aes_encrypt(data: bytes, key: bytes, iv: bytes) -> bytes:
     enc = Cipher(algorithms.AES(key), modes.CBC(iv)).encryptor()
     return enc.update(data) + enc.finalize()
+
+
+def aes_decrypt_mode(data: bytes, key: bytes, mode_name: str,
+                     iv: bytes | None = None) -> bytes:
+    """Decrypt with CBC/ECB/CTR/CFB/OFB. CBC/ECB expect PKCS7 padding."""
+    if mode_name == "ECB":
+        if len(data) % 16:
+            raise ValueError("ciphertext is not block aligned")
+        mode = modes.ECB()
+        padded = True
+    elif mode_name == "CBC":
+        if len(data) % 16 or iv is None or len(iv) != 16:
+            raise ValueError("bad CBC input")
+        mode = modes.CBC(iv)
+        padded = True
+    elif mode_name in ("CTR", "CFB", "OFB"):
+        if iv is None or len(iv) != 16:
+            raise ValueError("bad stream-mode IV")
+        mode = getattr(modes, mode_name)(iv)
+        padded = False
+    else:
+        raise ValueError(f"unknown AES mode: {mode_name}")
+    dec = Cipher(algorithms.AES(key), mode).decryptor()
+    raw = dec.update(data) + dec.finalize()
+    return unpad(raw) if padded else raw
+
+
+def try_hex_decode(value: str) -> bytes | None:
+    """Decode a hex payload (with/without 0x or separators); None if not hex."""
+    s = re.sub(r"(?i)^0x", "", re.sub(r"[\s:_-]", "", value.strip()))
+    if len(s) < 32 or len(s) % 2 or not re.fullmatch(r"[0-9a-fA-F]+", s):
+        return None
+    try:
+        return bytes.fromhex(s)
+    except ValueError:
+        return None
+
+
+def payload_bytes_candidates(text: str) -> list[bytes]:
+    """All plausible raw-ciphertext decodings of a payload string."""
+    out: list[bytes] = []
+    raw = try_hex_decode(text)
+    if raw:
+        out.append(raw)
+    try:
+        decoded = b64decode_any(re.sub(r"\s+", "", text.strip()))
+    except Exception:
+        decoded = b""
+    if decoded and decoded not in out:
+        out.append(decoded)
+    return out
 
 
 def swap_adjacent(data: bytes) -> bytes:
@@ -1129,25 +1188,36 @@ def decrypt_sportzx(payload: str) -> str | None:
 # ===========================================================================
 
 def decrypt_generic_aes(payload: str, key: bytes, iv: bytes | None = None) -> str | None:
+    """Try CBC/ECB/CTR/CFB/OFB (iv defaults to key) on base64 or hex input."""
     iv = iv or key
     if len(key) not in (16, 24, 32) or len(iv) != 16:
         return None
-    try:
-        raw = b64decode_any(payload)
-        out = aes_decrypt(raw, key, iv).decode("utf-8", "replace")
-    except Exception:
-        return None
-    return out if valid_plaintext(out) else None
+    for raw in payload_bytes_candidates(payload):
+        attempts = [("CBC", iv), ("ECB", None)]
+        attempts += [(m, iv) for m in ("CTR", "CFB", "OFB")]
+        if iv != key:
+            attempts += [(m, key) for m in ("CTR", "CFB", "OFB")]
+        for mode_name, mode_iv in attempts:
+            try:
+                out = aes_decrypt_mode(raw, key, mode_name, mode_iv).decode(
+                    "utf-8", "replace")
+            except Exception:
+                continue
+            if valid_plaintext(out):
+                return out
+    return None
 
 
-def decrypt_generic_xor(payload: str, key: str) -> str | None:
-    try:
-        raw = b64decode_any(payload)
-        kb = key.encode()
-        out = bytes(b ^ kb[i % len(kb)] for i, b in enumerate(raw)).decode("utf-8", "replace")
-    except Exception:
+def decrypt_generic_xor(payload: str, key: str | bytes) -> str | None:
+    kb = key.encode() if isinstance(key, str) else key
+    if not kb:
         return None
-    return out if valid_plaintext(out) else None
+    for raw in payload_bytes_candidates(payload):
+        out = bytes(b ^ kb[i % len(kb)] for i, b in enumerate(raw)).decode(
+            "utf-8", "replace")
+        if valid_plaintext(out):
+            return out
+    return None
 
 
 # ===========================================================================
@@ -1194,7 +1264,15 @@ def decrypt_scheme(payload: str, scheme: str, ctx: dict | None = None) -> str | 
         return decrypt_megaplay(payload, ctx.get("key_seed"), ctx.get("iv_seed"))
     if scheme == "castle":
         key = ctx.get("api_key")
-        return decrypt_castle(payload, key) if key else None
+        if key:
+            return decrypt_castle(payload, key)
+        for cand in ctx.get("candidates") or []:
+            api_key = cand.decode("latin-1") if isinstance(cand, bytes) \
+                else str(cand)
+            out = decrypt_castle(payload, api_key)
+            if out:
+                return out
+        return None
     if scheme == "sportzx":
         return decrypt_sportzx(payload)
     if scheme == "aes":
@@ -1220,51 +1298,69 @@ def _rank_candidates(candidates: list[bytes]) -> list[bytes]:
 
 def decrypt_with_candidates(payload: str, candidates: list[bytes],
                             ivs: list[bytes] | None = None) -> str | None:
-    """Brute-force AES using key/IV literals discovered inside a .cs3 DEX."""
+    """Brute-force AES/XOR using key/IV literals discovered inside a DEX.
+
+    Tries CBC, ECB, CTR, CFB and OFB over base64/hex payloads and common
+    transforms (whitespace, alphabet substitution, reverse/swap).
+    """
     keys = _rank_candidates(candidates)
-    if not keys:
-        return None
     iv_pool = _rank_candidates((ivs or []) + candidates)
-    iv_pool = [iv for iv in iv_pool if len(iv) == 16][:32]
+    iv_pool = [iv for iv in iv_pool if len(iv) == 16][:24]
     if not iv_pool:
         iv_pool = [b"\x00" * 16]
 
-    transforms = []
     raw = payload.strip()
-    transforms.append(("raw", raw))
-    transforms.append(("nows", re.sub(r"\s+", "", raw)))
+    texts = [raw, re.sub(r"\s+", "", raw)]
     for src, dst in ((LIVXOW_SHUFFLED, LIVXOW_STANDARD), (SUB_TO, SUB_FROM)):
         mapped = substitute(raw, src, dst)
-        transforms.append(("map", mapped))
-        transforms.append(("map-nows", re.sub(r"\s+", "", mapped)))
+        texts.extend([mapped, re.sub(r"\s+", "", mapped)])
 
-    for _, text in transforms:
-        try:
-            data = b64decode_any(text)
-        except Exception:
+    blobs: list[bytes] = []
+    for text in texts:
+        blobs.extend(payload_bytes_candidates(text))
+
+    variants: list[bytes] = []
+    for data in blobs:
+        for blob in (data, swap_adjacent(data[::-1]), data[::-1]):
+            if blob and blob not in variants:
+                variants.append(blob)
+
+    # Repeating XOR with any printable candidate (cheap, runs first on
+    # short keys); AES candidates are usually 16/24/32 bytes.
+    xor_keys: list[bytes] = []
+    for c in candidates:
+        if 4 <= len(c) <= 64 and c not in xor_keys and \
+                all(32 <= b < 127 for b in c):
+            xor_keys.append(c)
+    for blob in variants:
+        for kb in xor_keys[:24]:
+            out = bytes(b ^ kb[i % len(kb)] for i, b in enumerate(blob)).decode(
+                "utf-8", "replace")
+            if valid_plaintext(out):
+                return out
+
+    if not keys:
+        return None
+    for blob in variants:
+        if not blob:
             continue
-        variants = [data]
-        try:
-            variants.append(swap_adjacent(data[::-1]))
-        except Exception:
-            pass
-        try:
-            variants.append(data[::-1])
-        except Exception:
-            pass
-        for blob in variants:
-            if not blob or len(blob) % 16:
-                continue
-            for key in keys:
-                for iv in [key] + iv_pool:
-                    if len(iv) != 16:
-                        continue
-                    try:
-                        out = aes_decrypt(blob, key, iv).decode("utf-8", "replace")
-                    except Exception:
-                        continue
-                    if valid_plaintext(out):
-                        return out
+        aligned = len(blob) % 16 == 0
+        for key in keys:
+            attempts: list[tuple[str, bytes | None]] = []
+            if aligned:
+                attempts.append(("ECB", None))
+                attempts.extend(("CBC", iv) for iv in [key] + iv_pool
+                                if len(iv) == 16)
+            attempts.extend((m, iv) for m in ("CTR", "CFB", "OFB")
+                            for iv in ([key] + iv_pool[:4]) if len(iv) == 16)
+            for mode_name, mode_iv in attempts:
+                try:
+                    out = aes_decrypt_mode(blob, key, mode_name, mode_iv).decode(
+                        "utf-8", "replace")
+                except Exception:
+                    continue
+                if valid_plaintext(out):
+                    return out
     return None
 
 
@@ -1301,6 +1397,15 @@ def decrypt_auto(payload: str, xor_key: str = "", scheme: str = "auto",
         out = decrypt_castle(text, ctx["api_key"])
         if out:
             return out
+    # CastleTV with a DEX-discovered API key (candidate literals).
+    for cand in ctx.get("candidates") or []:
+        try:
+            api_key = cand.decode("latin-1") if isinstance(cand, bytes) else str(cand)
+        except Exception:
+            continue
+        out = decrypt_castle(text, api_key)
+        if out:
+            return out
 
     if ctx.get("key"):
         out = decrypt_generic_aes(text, ctx["key"], ctx.get("iv"))
@@ -1330,44 +1435,75 @@ decrypt_any = decrypt_auto
 # HTTP / Firebase
 # ===========================================================================
 
+_SESSION_LOCAL = threading.local()
+
+
+def _http_session():
+    """Thread-local requests session (connection reuse under --jobs)."""
+    if requests is None:
+        return None
+    session = getattr(_SESSION_LOCAL, "session", None)
+    if session is None:
+        session = requests.Session()
+        session.headers.update({"Accept": "*/*",
+                                "Accept-Encoding": "identity"})
+        _SESSION_LOCAL.session = session
+    return session
+
+
+def _retryable_status(status: int) -> bool:
+    return status == 429 or status >= 500
+
+
+def _http_get_bytes(url: str, timeout: int, ua: str, verify: bool,
+                    retries: int = 3) -> bytes:
+    headers = {"User-Agent": ua}
+    session = _http_session()
+    if session is not None:
+        last = None
+        for attempt in range(retries):
+            try:
+                resp = session.get(url, headers=headers, timeout=timeout,
+                                   verify=verify)
+                if resp.status_code == 200:
+                    return resp.content
+                if not _retryable_status(resp.status_code):
+                    raise RuntimeError(f"HTTP {resp.status_code} for {url}")
+                last = RuntimeError(f"HTTP {resp.status_code} for {url}")
+            except RuntimeError:
+                raise
+            except Exception as exc:
+                last = exc
+            if attempt + 1 < retries:
+                time.sleep(min(0.5 * (2 ** attempt), 4.0))
+        raise RuntimeError(str(last))
+    last = None
+    for attempt in range(retries):
+        try:
+            req = urllib.request.Request(url, headers=headers)
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                return resp.read()
+        except urllib.error.HTTPError as exc:
+            if not _retryable_status(exc.code):
+                raise RuntimeError(f"HTTP {exc.code} for {url}") from exc
+            last = exc
+        except Exception as exc:
+            last = exc
+        if attempt + 1 < retries:
+            time.sleep(min(0.5 * (2 ** attempt), 4.0))
+    raise RuntimeError(str(last))
+
+
 def fetch(url: str, timeout: int = 30, ua: str = PLAYZTV_UA,
           verify: bool = True) -> str:
-    headers = {"User-Agent": ua, "Accept": "*/*", "Accept-Encoding": "identity"}
-    if requests is not None:
-        last = None
-        for _ in range(3):
-            try:
-                resp = requests.get(url, headers=headers, timeout=timeout,
-                                    verify=verify)
-                resp.raise_for_status()
-                resp.encoding = resp.encoding or "utf-8"
-                return resp.text
-            except Exception as exc:  # retry once or twice
-                last = exc
-        raise RuntimeError(str(last))
-    req = urllib.request.Request(url, headers=headers)
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        return resp.read().decode("utf-8", "replace")
+    raw = _http_get_bytes(url, timeout, ua, verify)
+    return raw.decode("utf-8", "replace")
 
 
 def fetch_bytes(url: str, timeout: int = 30, ua: str = PLAYZTV_UA,
                 verify: bool = True) -> bytes:
     """Download raw bytes (used for .cs3 plugins)."""
-    headers = {"User-Agent": ua, "Accept": "*/*", "Accept-Encoding": "identity"}
-    if requests is not None:
-        last = None
-        for _ in range(3):
-            try:
-                resp = requests.get(url, headers=headers, timeout=timeout,
-                                    verify=verify)
-                resp.raise_for_status()
-                return resp.content
-            except Exception as exc:
-                last = exc
-        raise RuntimeError(str(last))
-    req = urllib.request.Request(url, headers=headers)
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        return resp.read()
+    return _http_get_bytes(url, timeout, ua, verify)
 
 
 def firebase_body(provider: dict) -> tuple[str, str, dict]:
@@ -1391,7 +1527,17 @@ def firebase_body(provider: dict) -> tuple[str, str, dict]:
     return url, cfg["api_key"], body
 
 
+_FIREBASE_CACHE: dict[str, dict] = {}
+_FIREBASE_LOCK = threading.Lock()
+
+
 def firebase_entries(provider: dict, timeout: int = 20) -> dict:
+    cfg0 = provider["firebase"]
+    cache_key = cfg0["project"] + ":" + cfg0["app_id"]
+    with _FIREBASE_LOCK:
+        cached = _FIREBASE_CACHE.get(cache_key)
+    if cached is not None:
+        return dict(cached)
     url, api_key, body = firebase_body(provider)
     cfg = provider["firebase"]
     headers = {
@@ -1411,7 +1557,10 @@ def firebase_entries(provider: dict, timeout: int = 20) -> dict:
         req = urllib.request.Request(url, data=payload, headers=headers, method="POST")
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             data = json.loads(resp.read().decode())
-    return data.get("entries") or {}
+    entries = data.get("entries") or {}
+    with _FIREBASE_LOCK:
+        _FIREBASE_CACHE[cache_key] = dict(entries)
+    return entries
 
 
 def provider_base_candidates(provider: dict, timeout: int = 20) -> list[str]:
@@ -1550,11 +1699,14 @@ def inspect_cs3(path: str | Path) -> dict:
             pass
         dex_names = sorted(n for n in zf.namelist()
                            if re.fullmatch(r"classes\d*\.dex", n))
-        dex = zf.read(dex_names[0]) if dex_names else b""
+        dex_blobs = [zf.read(n) for n in dex_names]
 
-    strings = dex_strings(dex) if dex else []
+    strings: list[str] = []
+    fill: list[bytes] = []
+    for dex in dex_blobs:  # merge every classes*.dex, not just the first
+        strings.extend(dex_strings(dex))
+        fill.extend(dex_fill_arrays(dex))
     values = set(strings)
-    fill = dex_fill_arrays(dex)
     urls = sorted({s for s in values if s.startswith(("http://", "https://"))
                    and s not in ("http://", "https://")})
     uas = sorted({s for s in values
@@ -1585,6 +1737,7 @@ def inspect_cs3(path: str | Path) -> dict:
         "version": manifest.get("version"),
         "pluginClassName": manifest.get("pluginClassName"),
         "manifest": manifest,
+        "dexFiles": dex_names,
         "dexStrings": len(strings),
         "urls": urls,
         "baseUrls": bases,
@@ -1600,17 +1753,36 @@ def inspect_cs3(path: str | Path) -> dict:
 
 
 def format_cs3(info: dict) -> list[str]:
+    provider = plugin_matches_provider(info.get("name") or "", info)
     lines = [
         "=" * 78,
         f" {Path(info['file']).name}",
         "=" * 78,
         f" Path        : {info['file']}",
         f" Size        : {info['size']} bytes",
+        f" SHA-256     : {info.get('sha256') or '-'}",
         f" Name        : {info.get('name') or '-'}",
         f" Version     : {info.get('version') or '-'}",
         f" Plugin class: {info.get('pluginClassName') or '-'}",
+        f" DEX files   : {', '.join(info.get('dexFiles') or []) or '-'}",
         f" DEX strings : {info['dexStrings']}",
+        f" Provider    : {provider['key'] if provider else '- (unknown, will probe)'}",
     ]
+    lines.append("")
+    lines.append(f" Base URLs ({len(info.get('baseUrls') or [])}):")
+    for base in (info.get("baseUrls") or [])[:12]:
+        lines.append(f"   {base}")
+    if info.get("endpointPaths"):
+        lines.append("")
+        lines.append(f" Endpoint paths ({len(info['endpointPaths'])}):")
+        for path in info["endpointPaths"][:20]:
+            lines.append(f"   {path}")
+    probe = plugin_probe_urls(info, 8)
+    if probe:
+        lines.append("")
+        lines.append(" Probe URLs (first 8):")
+        for url in probe:
+            lines.append(f"   {url}")
     lines.append("")
     lines.append(f" URLs ({len(info['urls'])}):")
     for url in info["urls"][:40]:
@@ -1999,30 +2171,108 @@ def payload_has_data(text: str | None) -> bool:
     return isinstance(obj, (list, dict)) and bool(obj)
 
 
+def castle_api_key_candidates(info: dict) -> list[str]:
+    """Plausible CastleTV base64 API keys found in the plugin DEX."""
+    out: list[str] = []
+    pool = list(info.get("keyCandidates") or [])
+    for value in info.get("fillArrays") or []:
+        pool.append(str(value))
+    for value in pool:
+        value = str(value).strip()
+        if len(value) < 12 or not re.fullmatch(r"[A-Za-z0-9+/=_-]+", value):
+            continue
+        try:
+            raw = base64.b64decode(normalize_b64(value))
+        except Exception:
+            continue
+        if 8 <= len(raw) <= 64 and value not in out:
+            out.append(value)
+    return out[:24]
+
+
 def decrypt_unknown_payloads(info: dict, args: argparse.Namespace,
                              limit: int = 8,
                              scheme: str = "auto") -> dict[str, str]:
-    """Probe DEX-discovered URLs and decrypt them with discovered keys."""
+    """Probe DEX-discovered URLs (in parallel) and decrypt them."""
     candidates = [c.encode("latin-1") for c in info.get("keyCandidates", [])]
     ctx = {"candidates": candidates, "ivs": candidates}
     found: dict[str, str] = {}
     uas = info.get("userAgents") or []
     ua = uas[0] if uas else getattr(args, "repo_ua", PLAYZTV_UA)
-    for url in plugin_probe_urls(info, limit):
+    urls = plugin_probe_urls(info, limit)
+    probe_timeout = min(getattr(args, "timeout", 30), 10)
+    verify = not getattr(args, "no_verify", False)
+
+    def attempt(url: str) -> tuple[str, str] | None:
         try:
-            raw = fetch(url, timeout=min(args.timeout, 10),
-                        ua=ua, verify=not args.no_verify)
-            plain = decrypt_auto(raw, scheme=scheme, ctx=ctx)
-            if payload_has_data(plain):
-                found[url] = plain
+            raw = fetch(url, timeout=probe_timeout, ua=ua, verify=verify)
         except Exception:
-            continue
+            return None
+        # CastleTV: the API key itself lives in the DEX, not in ctx.
+        plains: list[str] = []
+        if scheme == "castle":
+            for api_key in castle_api_key_candidates(info):
+                out = decrypt_castle(raw, api_key)
+                if out:
+                    plains.append(out)
+                    break
+        plains.append(decrypt_auto(raw, scheme=scheme, ctx=ctx))
+        if scheme != "auto":
+            plains.append(decrypt_auto(raw, scheme="auto", ctx=ctx))
+        for plain in plains:
+            if plain and payload_has_data(plain):
+                return url, plain
+        return None
+
+    jobs = max(1, min(int(getattr(args, "jobs", 4) or 4), 8))
+    if jobs == 1 or len(urls) <= 1:
+        results = [attempt(u) for u in urls]
+    else:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=jobs) as pool:
+            results = list(pool.map(attempt, urls))
+    for item in results:
+        if item:
+            found[item[0]] = item[1]
     return found
+
+
+def load_cached_plugin_data(plugin_out: Path) -> dict | None:
+    """Rebuild a decrypted summary from an earlier run's saved files."""
+    data_file = plugin_out / "data.json"
+    if data_file.exists():
+        try:
+            data = json.loads(data_file.read_text(encoding="utf-8"))
+            if data.get("payloads"):
+                return {
+                    "base": data.get("base", ""),
+                    "categories": len(data.get("categories") or []),
+                    "events": len(data.get("events") or []),
+                    "channels": len(data.get("channels") or []),
+                    "payloads": sorted(data["payloads"]),
+                }
+        except Exception:
+            pass
+    mapping_file = plugin_out / "payloads.json"
+    if mapping_file.exists():
+        try:
+            mapping = json.loads(mapping_file.read_text(encoding="utf-8"))
+            urls = [m["url"] for m in mapping if isinstance(m, dict) and m.get("url")]
+            if urls:
+                return {"urls": urls}
+        except Exception:
+            pass
+    return None
+
+
+def _finish_record(record: dict, started: float) -> dict:
+    record["seconds"] = round(time.monotonic() - started, 2)
+    return record
 
 
 def process_cs3_plugin(entry: dict, path: Path, args: argparse.Namespace,
                        out_dir: Path) -> dict:
     """Inspect one .cs3, then decrypt whatever provider data it exposes."""
+    started = time.monotonic()
     info = inspect_cs3(path)
     name = (entry.get("name") or entry.get("internalName") or
             info.get("name") or path.stem)
@@ -2043,6 +2293,14 @@ def process_cs3_plugin(entry: dict, path: Path, args: argparse.Namespace,
     plugin_out = out_dir / safe_plugin_name(name)
     plugin_out.mkdir(parents=True, exist_ok=True)
     save(plugin_out, "inspect.json", info)
+
+    if getattr(args, "reuse", False):
+        cached = load_cached_plugin_data(plugin_out)
+        if cached is not None:
+            record["decrypted"] = cached
+            record["reused"] = True
+            record["seconds"] = round(time.monotonic() - started, 2)
+            return record
 
     def save_found(found: dict[str, str]) -> list[str]:
         mapping = []
@@ -2067,7 +2325,7 @@ def process_cs3_plugin(entry: dict, path: Path, args: argparse.Namespace,
             else:
                 record["error"] = ("no API endpoints in plugin and no DEX "
                                    "payload could be decrypted")
-        return record
+        return _finish_record(record, started)
 
     if provider is not None:
         try:
@@ -2103,14 +2361,14 @@ def process_cs3_plugin(entry: dict, path: Path, args: argparse.Namespace,
                     record["decrypted"] = {"urls": save_found(found)}
                     record["warning"] = (
                         f"known provider unreachable ({exc}); used DEX probe")
-                    return record
+                    return _finish_record(record, started)
             record["error"] = f"provider fetch/decrypt failed: {exc}"
     elif not args.no_probe:
         record["decrypted"] = {
             "urls": save_found(decrypt_unknown_payloads(info, args,
                                                         args.probe_limit))
         }
-    return record
+    return _finish_record(record, started)
 
 
 def _has_decrypted(record: dict) -> bool:
@@ -2119,14 +2377,82 @@ def _has_decrypted(record: dict) -> bool:
                 dec.get("channels") or dec.get("urls"))
 
 
-def write_cs3_report(records: list[dict], repo: str, out_dir: Path) -> Path:
+def report_totals(records: list[dict]) -> dict:
+    totals = {"categories": 0, "events": 0, "channels": 0, "payloadUrls": 0}
+    for rec in records:
+        dec = rec.get("decrypted") or {}
+        totals["categories"] += int(dec.get("categories") or 0)
+        totals["events"] += int(dec.get("events") or 0)
+        totals["channels"] += int(dec.get("channels") or 0)
+        totals["payloadUrls"] += len(dec.get("urls") or [])
+    return totals
+
+
+def export_merged_m3u(records: list[dict], dec_dir: Path,
+                      out_path: str | Path) -> Path:
+    """Merge every decrypted channel/playlist under dec_dir into one M3U."""
+    seen_urls: set[str] = set()
+    entries: list[str] = []
+
+    def add_channel(name: str, url: str, group: str = "", logo: str = "") -> None:
+        url = (url or "").strip()
+        if not url or url in seen_urls:
+            return
+        seen_urls.add(url)
+        attrs = ""
+        if group:
+            attrs += f' group-title="{group}"'
+        if logo:
+            attrs += f' tvg-logo="{logo}"'
+        entries.append(f"#EXTINF:-1{attrs},{name or url}\n{url}")
+
+    for rec in records:
+        plugin_dir = Path(dec_dir) / safe_plugin_name(rec.get("name") or "")
+        data_file = plugin_dir / "data.json"
+        if data_file.exists():
+            try:
+                data = json.loads(data_file.read_text(encoding="utf-8"))
+            except Exception:
+                data = {}
+            for ch in data.get("channels") or []:
+                if isinstance(ch, dict):
+                    add_channel(str(ch.get("name") or ""), str(ch.get("url") or ""),
+                                str(ch.get("group") or ""), str(ch.get("logo") or ""))
+            for text in (data.get("payloads") or {}).values():
+                if isinstance(text, str) and text.lstrip().startswith("#EXT"):
+                    for ch in parse_m3u(text):
+                        add_channel(ch["name"], ch["url"], ch.get("group", ""),
+                                    ch.get("logo", ""))
+        for payload in sorted(plugin_dir.glob("payload_*.txt"))[:50]:
+            try:
+                text = payload.read_text(encoding="utf-8", errors="replace")
+            except Exception:
+                continue
+            if text.lstrip().startswith("#EXT"):
+                for ch in parse_m3u(text):
+                    add_channel(ch["name"], ch["url"], ch.get("group", ""),
+                                ch.get("logo", ""))
+
+    out_path = Path(out_path)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    body = "#EXTM3U\n" + "\n".join(entries) + ("\n" if entries else "")
+    out_path.write_text(body, encoding="utf-8")
+    return out_path
+
+
+def write_cs3_report(records: list[dict], repo: str, out_dir: Path,
+                     duration: float | None = None) -> Path:
     ok = [r for r in records if _has_decrypted(r)]
     failed = [r for r in records if r.get("error") and not _has_decrypted(r)]
+    totals = report_totals(records)
     save(out_dir, "cs3_report.json", {
         "repo": repo,
+        "generatedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "durationSeconds": round(duration, 2) if duration is not None else None,
         "count": len(records),
         "decrypted": len(ok),
         "failed": len(failed),
+        "totals": totals,
         "plugins": records,
     })
     lines = [
@@ -2136,10 +2462,18 @@ def write_cs3_report(records: list[dict], repo: str, out_dir: Path) -> Path:
         f"- Plugins: {len(records)}",
         f"- Decrypted: {len(ok)}",
         f"- Failed: {len(failed)}",
+        f"- Categories: {totals['categories']}",
+        f"- Events: {totals['events']}",
+        f"- Channels: {totals['channels']}",
+        f"- Payload URLs: {totals['payloadUrls']}",
+    ]
+    if duration is not None:
+        lines.append(f"- Duration: {duration:.1f}s")
+    lines.extend([
         "",
         "| Plugin | Provider | Scheme | Categories | Events | Channels | URLs | Status |",
         "| --- | --- | --- | ---: | ---: | ---: | ---: | --- |",
-    ]
+    ])
     for rec in records:
         dec = rec.get("decrypted") or {}
         if rec.get("error") and not _has_decrypted(rec):
@@ -2228,6 +2562,8 @@ def batch_process(entries: list[dict], args: argparse.Namespace,
         try:
             path = download_plugin(entry, cs3_dir, args.timeout,
                                    PLAYZTV_UA, not args.no_verify,
+                                   verify_hash=not getattr(
+                                       args, "no_verify_hash", False),
                                    refresh=getattr(args, "refresh", False))
         except Exception as exc:
             return {"name": name, "error": f"download failed: {exc}"}
@@ -2269,22 +2605,72 @@ def batch_process(entries: list[dict], args: argparse.Namespace,
 
 
 def finish_batch(records: list[dict], source: str, out_dir: Path,
-                 cs3_dir: Path | None, dec_dir: Path) -> int:
-    report = write_cs3_report(records, source, out_dir)
+                 cs3_dir: Path | None, dec_dir: Path,
+                 args: argparse.Namespace | None = None) -> int:
+    duration = getattr(args, "_batch_started", None)
+    elapsed = (time.monotonic() - duration) if duration else None
+    report = write_cs3_report(records, source, out_dir, duration=elapsed)
     ok = sum(1 for r in records if _has_decrypted(r))
     failed = sum(1 for r in records if not _has_decrypted(r))
+    totals = report_totals(records)
     print(f"\n[+] Decrypted payloads for {ok}/{len(records)} plugins "
           f"({failed} without payload)", file=sys.stderr)
+    print(f"[+] Totals: {totals['categories']} categories, "
+          f"{totals['events']} events, {totals['channels']} channels, "
+          f"{totals['payloadUrls']} payload URLs", file=sys.stderr)
     print(f"[+] Saved {report}", file=sys.stderr)
     print(f"[+] Saved {out_dir / 'cs3_report.json'}", file=sys.stderr)
     if cs3_dir is not None:
         print(f"[+] Plugins: {cs3_dir}", file=sys.stderr)
     print(f"[+] Decrypted data: {dec_dir}", file=sys.stderr)
-    return 0
+    m3u_out = getattr(args, "m3u_out", None) if args else None
+    if m3u_out:
+        merged = export_merged_m3u(records, dec_dir, m3u_out)
+        print(f"[+] Merged playlist: {merged}", file=sys.stderr)
+    if args is not None and getattr(args, "strict", False):
+        return 1 if (failed or ok == 0) else 0
+    return 1 if ok == 0 and records else 0
+
+
+def list_repo_plugins(args: argparse.Namespace) -> int:
+    """Print a repo's plugin table without downloading/decrypting."""
+    repo = args.repo or DEFAULT_CS3_REPO
+    plugins = fetch_repo_plugins(repo, args.timeout, PLAYZTV_UA,
+                                 not args.no_verify)
+    plugins = filter_plugins(plugins, getattr(args, "only", None),
+                             getattr(args, "skip", None))
+    if args.max_plugins:
+        plugins = plugins[: args.max_plugins]
+    rows = []
+    for entry in plugins:
+        name = entry.get("name") or entry.get("internalName") or \
+            Path(entry.get("url") or "").stem
+        key = plugin_provider_key(entry, str(name))
+        rows.append({
+            "name": name,
+            "provider": key,
+            "scheme": PLUGIN_PROVIDERS[key]["scheme"] if key else "auto",
+            "version": entry.get("version"),
+            "fileSize": entry.get("fileSize"),
+            "url": entry.get("url") or entry.get("downloadUrl"),
+        })
+    if getattr(args, "json", False):
+        print(json.dumps({"repo": repo, "count": len(rows), "plugins": rows},
+                         indent=2, ensure_ascii=False))
+    else:
+        print(f"Repo: {repo}")
+        print(f"Plugins: {len(rows)}")
+        for row in rows:
+            print(f"  {row['name']:<32} {row['provider'] or '-':<10} "
+                  f"v{row['version'] or '-'}  {row['fileSize'] or '-'} B")
+    return 0 if rows else 2
 
 
 def fetch_all_cs3(args: argparse.Namespace) -> int:
     """Download every .cs3 from a CloudStream repo and decrypt its payloads."""
+    args._batch_started = time.monotonic()
+    if getattr(args, "list_repo", False) or getattr(args, "dry_run", False):
+        return list_repo_plugins(args)
     args.repo_ua = PLAYZTV_UA
     verify = not args.no_verify
     out_dir = Path(args.out)
@@ -2305,11 +2691,12 @@ def fetch_all_cs3(args: argparse.Namespace) -> int:
           file=sys.stderr)
 
     records = batch_process(plugins, args, cs3_dir, dec_dir)
-    return finish_batch(records, repo, out_dir, cs3_dir, dec_dir)
+    return finish_batch(records, repo, out_dir, cs3_dir, dec_dir, args)
 
 
 def decrypt_local_cs3(args: argparse.Namespace) -> int:
     """Decrypt payloads of every local .cs3 under --scan (no downloading)."""
+    args._batch_started = time.monotonic()
     args.repo_ua = PLAYZTV_UA
     root = Path(args.scan)
     files = sorted(root.rglob("*.cs3"))
@@ -2366,7 +2753,7 @@ def decrypt_local_cs3(args: argparse.Namespace) -> int:
                 done += 1
                 report(done, records[i])
     return finish_batch([r for r in records if r is not None], str(root),
-                        out_dir, None, dec_dir)
+                        out_dir, None, dec_dir, args)
 
 
 # ===========================================================================
@@ -3062,6 +3449,18 @@ def build_parser() -> argparse.ArgumentParser:
                         help="batch: max DEX endpoints probed per unknown plugin")
     parser.add_argument("--quiet", action="store_true",
                         help="batch: only print the final summary")
+    parser.add_argument("--list-repo", action="store_true",
+                        help="list plugins in --repo without downloading")
+    parser.add_argument("--dry-run", action="store_true",
+                        help="alias for --list-repo (with --fetch-all)")
+    parser.add_argument("--strict", action="store_true",
+                        help="batch: exit 1 if any plugin fails")
+    parser.add_argument("--reuse", action="store_true",
+                        help="batch: reuse earlier decrypted data.json/payloads")
+    parser.add_argument("--m3u-out", metavar="FILE",
+                        help="batch: write merged M3U playlist to FILE")
+    parser.add_argument("--no-verify-hash", action="store_true",
+                        help="batch: skip sha256 fileHash check on .cs3 downloads")
     parser.add_argument("--json", action="store_true",
                         help="JSON output for --list/--cs3/--scan")
     parser.add_argument("--key", help="generic AES key (text or hex)")
@@ -3079,6 +3478,8 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
 
+    if args.list_repo:
+        return list_repo_plugins(args)
     if args.fetch_all:
         return fetch_all_cs3(args)
     if args.scan and args.decrypt:
