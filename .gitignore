@@ -1,0 +1,18 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+
+# Generated decrypter output
+cs3decrypter/output/
+cs3decrypter/decrypted/
+decrypted/
+
+# Local temp / captures
+*.tmp
+*.log
+.DS_Store
