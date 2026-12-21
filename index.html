@@ -85,6 +85,8 @@
             <button type="button" onclick="setZoom(1.25)" id="zoom-1.25" class="join-item btn btn-xs btn-ghost px-1.5 text-[10px]">125%</button>
             <button type="button" onclick="setZoom('fit')" id="zoom-fit" class="join-item btn btn-xs btn-ghost px-1.5 text-[10px]">Fit</button>
           </div>
+          <button type="button" onclick="copyDirectSVGLink()" class="btn btn-xs btn-outline gap-1" title="Copy a direct link to the animated SVG (data URL)"><span class="material-symbols-outlined text-[14px]">svg</span><span class="hidden sm:inline">SVG Link</span></button>
+          <button type="button" onclick="copyDirectGIFLink()" class="btn btn-xs btn-outline gap-1" title="Copy a direct link to the animated GIF file"><span class="material-symbols-outlined text-[14px]">gif_box</span><span class="hidden sm:inline">GIF Link</span></button>
           <button type="button" onclick="copyShareURL()" class="btn btn-xs btn-outline gap-1" title="Copy a shareable URL with this workflow (including SVG links)"><span class="material-symbols-outlined text-[14px]">link</span><span class="hidden sm:inline">Share URL</span></button>
           <button type="button" onclick="document.getElementById('mermaid-modal').showModal()" class="btn btn-xs btn-outline gap-1" title="Import Mermaid flowchart code"><span class="material-symbols-outlined text-[14px]">account_tree</span><span class="hidden sm:inline">Mermaid</span></button>
           <button type="button" onclick="copyPNG()" class="btn btn-xs btn-outline gap-1" title="Copy PNG snapshot to clipboard"><span class="material-symbols-outlined text-[14px]">photo_camera</span><span class="hidden sm:inline">Copy PNG</span></button>
