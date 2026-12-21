@@ -195,7 +195,14 @@ async function copyDirectSVGLink(){
     return uri;
   }catch(err){console.warn(err);showToast("Could not create direct SVG link.","error")}
 }
-function copyDirectGIFLink(){return exportGIF("link")}
+function copyDirectGIFLink(){
+  const payload={...cloneData(state),isPlaying:true};
+  const url=location.origin+location.pathname+"?wf="+encodeShareState(payload)+"&dl=gif";
+  const done=()=>showToast("Direct GIF link copied: "+url,"success");
+  if(navigator.clipboard?.writeText)navigator.clipboard.writeText(url).then(done).catch(()=>{open(url,"_blank");done()});
+  else{const ta=document.createElement("textarea");ta.value=url;ta.style.cssText="position:fixed;opacity:0";document.body.appendChild(ta);ta.select();document.execCommand("copy");ta.remove();done()}
+  return url;
+}
 /* Auto-download format when opening a shared URL with &dl=svg|gif|png */
 addEventListener("load",()=>{
   try{
