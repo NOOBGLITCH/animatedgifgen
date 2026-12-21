@@ -8,7 +8,11 @@ const getCdnUrl=(slug,variant)=>`${THESVG_CDN_BASE}/${((slug||"docker").trim().t
 function showToast(message,type="info"){const c=document.getElementById("toast-container");if(!c)return;const cls=type==="success"?"alert-success":type==="error"?"alert-error":type==="warning"?"alert-warning":"alert-info";const el=document.createElement("div");el.className=`alert ${cls} py-2 px-3 text-xs font-semibold shadow-lg rounded-xl`;el.textContent=message;c.appendChild(el);setTimeout(()=>el.remove(),2600)}
 function downloadBlob(blob,filename){const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 function sanitizeState(raw){const m={...cloneData(DEFAULT_STATE),...(raw&&typeof raw==="object"?raw:{})};const num=(v,d,min,max)=>{const n=parseFloat(v);return Number.isFinite(n)?Math.min(max,Math.max(min,n)):d};m.title=String(m.title||DEFAULT_STATE.title);m.subtitle=String(m.subtitle||"");m.layout=m.layout==="vertical"?"vertical":"horizontal";m.theme=m.theme==="light"?"light":"dark";for(const [k,d,min,max] of [["titleFontSize",32,12,72],["canvasPadding",48,0,160],["cardWidth",196,90,520],["cardMinHeight",164,60,420],["stepSpacing",92,10,260],["cardRadius",16,0,64],["cardBorderWidth",2.5,0,10],["cardShadowIntensity",14,0,40],["stepTitleFontSize",13,8,32],["badgeFontSize",12,7,30],["arrowLabelFontSize",11.5,7,30],["globalImgSize",64,16,240],["globalImgGap",8,0,64],["arrowThickness",3.4,.5,16],["dashLength",10,2,48],["speed",1,.1,4],["gifQuality",10,1,30],["customWidth",1200,320,2560],["customHeight",675,240,2560]])m[k]=num(m[k],d,min,max);m.gifFps=[10,15,20,24,30].includes(+m.gifFps)?+m.gifFps:15;m.steps=Array.isArray(m.steps)&&m.steps.length>=2?m.steps.slice(0,24).map((st,i)=>({id:st?.id??i+1,title:String(st?.title||`Step ${i+1}`),badge:String(st?.badge||""),color:/^#[0-9a-f]{6}$/i.test(st?.color||"")?st.color:DEFAULT_STATE.steps[i%3].color,images:Array.isArray(st?.images)?st.images.slice(0,12).map(normalizeImageItem):[]})):cloneData(DEFAULT_STATE.steps);m.connections=Array.from({length:Math.max(0,m.steps.length-1)},(_,i)=>({label:String(raw?.connections?.[i]?.label??DEFAULT_STATE.connections[i]?.label??"")}));m.isPlaying=raw?.isPlaying!==false;m.activeTab=["steps","design","animation"].includes(m.activeTab)?m.activeTab:"steps";return m}
-function loadInitialState(){try{const s=localStorage.getItem(STORAGE_KEY);if(s){return sanitizeState(JSON.parse(s))}}catch(e){console.warn(e)}return cloneData(DEFAULT_STATE)}
+/* SHARE_URL_HELPERS_START */
+function encodeShareState(obj){const bytes=new TextEncoder().encode(JSON.stringify(obj));let bin="";bytes.forEach(b=>bin+=String.fromCharCode(b));return btoa(bin).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"")}
+function decodeShareState(str){const bin=atob(String(str).replace(/-/g,"+").replace(/_/g,"/"));const bytes=Uint8Array.from(bin,c=>c.charCodeAt(0));return JSON.parse(new TextDecoder().decode(bytes))}
+/* SHARE_URL_HELPERS_END */
+function loadInitialState(){try{const q=new URLSearchParams(location.search).get("wf");if(q){const parsed=sanitizeState(decodeShareState(q));setTimeout(()=>showToast("Loaded workflow from shared URL","success"),600);return parsed}}catch(e){console.warn("Could not load shared URL state:",e)}try{const s=localStorage.getItem(STORAGE_KEY);if(s){return sanitizeState(JSON.parse(s))}}catch(e){console.warn(e)}return cloneData(DEFAULT_STATE)}
 let state=loadInitialState(),zoomMode=1;
 const historyStack=[JSON.stringify(state)];let historyIndex=0;
 let saveTimer=null;
@@ -168,4 +172,14 @@ function importMermaid(){
   input.value=""; document.getElementById("mermaid-modal")?.close();
   syncLayoutButtons(); pushHistory(); renderSidebar(); applyZoom();
   showToast(`Imported ${parsed.steps.length} steps from Mermaid (${parsed.direction})`,"success");
+}
+
+async function copyShareURL(){
+  try{
+    const payload={...cloneData(state),isPlaying:true};
+    const url=location.origin+location.pathname+"?wf="+encodeShareState(payload);
+    if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(url);showToast("Share URL copied! It contains all steps & SVG links.","success")}
+    else{const ta=document.createElement("textarea");ta.value=url;ta.style.cssText="position:fixed;opacity:0";document.body.appendChild(ta);ta.select();document.execCommand("copy");ta.remove();showToast("Share URL copied!","success")}
+    return url;
+  }catch(err){console.warn(err);showToast("Could not create share URL.","error")}
 }
