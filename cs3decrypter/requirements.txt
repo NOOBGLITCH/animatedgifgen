@@ -1,5 +1,0 @@
-# Required (pure-Python AES)
-cryptography>=41
-
-# Optional: nicer HTTP handling (stdlib fallback works without it)
-# requests>=2

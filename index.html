@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="FlowGIF Studio — build animated SVG workflow diagrams and export them as GIF, PNG or animated SVG." />
+  <meta name="theme-color" content="#0f172a" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%23fb7185'/%3E%3Ccircle cx='30' cy='50' r='10' fill='white'/%3E%3Ccircle cx='70' cy='50' r='10' fill='white'/%3E%3C/svg%3E" />
+  <title>FlowGIF Studio — SVG Workflow Animated GIF Generator</title>
+  <link href="https://cdn.jsdelivr.net/npm/daisyui@4.12.14/dist/full.min.css" rel="stylesheet" type="text/css" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,400..600,0..1,-50..200&display=swap" rel="stylesheet" />
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+  <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gif.js/0.2.0/gif.js"></script>
+  <style>body{font-family:Inter,sans-serif}.font-mono-code{font-family:"JetBrains Mono",monospace}.material-symbols-outlined{font-variation-settings:"FILL" 0,"wght" 450,"GRAD" 0,"opsz" 24;user-select:none;line-height:1}.studio-grid{background-image:radial-gradient(rgba(255,255,255,.08) 1px,transparent 1px);background-size:20px 20px}.transparent-checker{background-image:conic-gradient(#334155 25%,#1e293b 25% 50%,#334155 50% 75%,#1e293b 75%);background-size:16px 16px}</style>
+</head>
+<body class="bg-base-300 text-base-content h-dvh flex flex-col overflow-hidden">
+  <header class="navbar bg-base-100 border-b border-base-content/10 px-3 sm:px-5 min-h-[3.75rem] shrink-0 z-30 gap-2">
+    <div class="navbar-start gap-2.5 w-auto flex-1 min-w-0">
+      <button type="button" aria-label="Toggle sidebar" onclick="toggleSidebar()" class="btn btn-xs sm:btn-sm btn-ghost btn-square" title="Toggle Sidebar"><span class="material-symbols-outlined text-[19px]">dock_to_right</span></button>
+      <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-primary via-secondary to-accent flex items-center justify-center shadow-md shrink-0"><span class="material-symbols-outlined text-primary-content text-[22px]">account_tree</span></div>
+      <div class="truncate"><h1 class="text-sm sm:text-base font-extrabold tracking-tight leading-tight truncate">FlowGIF Studio</h1><p class="text-[10px] opacity-60 hidden sm:block leading-none">Fully Customizable SVG Workflow Studio</p></div>
+    </div>
+    <div class="navbar-center gap-2">
+      <div class="join bg-base-200 p-1 rounded-xl border border-base-content/10 hidden md:flex">
+        <button type="button" id="btn-undo" aria-label="Undo (Ctrl+Z)" onclick="undo()" class="join-item btn btn-xs sm:btn-sm btn-ghost btn-square" title="Undo (Ctrl+Z)" disabled><span class="material-symbols-outlined text-[17px]">undo</span></button>
+        <button type="button" id="btn-redo" aria-label="Redo (Ctrl+Y)" onclick="redo()" class="join-item btn btn-xs sm:btn-sm btn-ghost btn-square" title="Redo (Ctrl+Y)" disabled><span class="material-symbols-outlined text-[17px]">redo</span></button>
+      </div>
+      <div class="join bg-base-200 p-1 rounded-xl border border-base-content/10">
+        <button type="button" id="btn-layout-horizontal" onclick="setLayout('horizontal')" class="join-item btn btn-xs sm:btn-sm btn-primary gap-1"><span class="material-symbols-outlined text-[16px]">view_week</span><span class="hidden sm:inline">Horizontal</span></button>
+        <button type="button" id="btn-layout-vertical" onclick="setLayout('vertical')" class="join-item btn btn-xs sm:btn-sm btn-ghost gap-1"><span class="material-symbols-outlined text-[16px]">view_agenda</span><span class="hidden sm:inline">Vertical</span></button>
+      </div>
+    </div>
+    <div class="navbar-end w-auto flex-1 justify-end gap-1 sm:gap-1.5">
+      <div class="dropdown dropdown-end">
+        <div tabindex="0" role="button" class="btn btn-xs sm:btn-sm btn-ghost gap-1" title="Project Save / Load"><span class="material-symbols-outlined text-[18px]">folder_open</span><span class="hidden xl:inline text-xs">Project</span></div>
+        <ul tabindex="0" class="dropdown-content menu bg-base-200 rounded-box z-[100] w-52 p-2 shadow-xl border border-base-content/10 mt-2 text-xs">
+          <li><button type="button" onclick="saveProjectJSON()"><span class="material-symbols-outlined text-[16px]">download</span>Save Project (.json)</button></li>
+          <li><button type="button" onclick="triggerImportJSON()"><span class="material-symbols-outlined text-[16px]">upload</span>Load Project (.json)</button></li>
+          <li class="my-1 border-t border-base-content/10"></li>
+          <li><button type="button" onclick="resetToDefault()" class="text-error"><span class="material-symbols-outlined text-[16px]">restart_alt</span>Reset to Default</button></li>
+        </ul>
+      </div>
+      <input type="file" id="import-json-input" accept=".json,application/json" class="hidden" onchange="importProjectJSON(event)" />
+      <button type="button" onclick="exportPNG()" class="btn btn-xs sm:btn-sm btn-outline gap-1" title="Download PNG Snapshot"><span class="material-symbols-outlined text-[16px] text-success">image</span><span class="hidden lg:inline">PNG</span></button>
+      <button type="button" onclick="exportSVG()" class="btn btn-xs sm:btn-sm btn-outline gap-1" title="Download Animated SVG"><span class="material-symbols-outlined text-[16px] text-info">code</span><span class="hidden lg:inline">SVG</span></button>
+      <button type="button" id="btn-export-gif" onclick="exportGIF()" class="btn btn-xs sm:btn-sm btn-primary gap-1 shadow"><span class="material-symbols-outlined text-[16px]">gif_box</span><span class="hidden sm:inline">Export GIF</span></button>
+    </div>
+  </header>
+  <div class="flex-1 flex flex-col lg:flex-row overflow-hidden">
+    <aside id="studio-sidebar" aria-label="Studio configuration" class="w-full lg:w-[390px] xl:w-[420px] bg-base-100 border-b lg:border-b-0 lg:border-r border-base-content/10 flex flex-col shrink-0 max-h-[48vh] lg:max-h-full transition-all duration-200">
+      <div class="p-2.5 border-b border-base-content/10 shrink-0">
+        <div role="tablist" class="tabs tabs-boxed bg-base-200 p-1">
+          <button type="button" role="tab" id="tab-steps" aria-selected="true" onclick="switchTab('steps')" class="tab tab-active text-xs font-bold gap-1 px-2"><span class="material-symbols-outlined text-[15px]">layers</span>Steps</button>
+          <button type="button" role="tab" id="tab-design" aria-selected="false" onclick="switchTab('design')" class="tab text-xs font-bold gap-1 px-2"><span class="material-symbols-outlined text-[15px]">aspect_ratio</span>Design &amp; Size</button>
+          <button type="button" role="tab" id="tab-animation" aria-selected="false" onclick="switchTab('animation')" class="tab text-xs font-bold gap-1 px-2"><span class="material-symbols-outlined text-[15px]">animation</span>Anim &amp; Export</button>
+        </div>
+      </div>
+      <div id="sidebar-content" class="flex-1 overflow-y-auto p-3 space-y-3"></div>
+    </aside>
+    <main class="flex-1 flex flex-col studio-grid bg-base-300 relative overflow-hidden">
+      <div class="px-3 sm:px-4 py-2 flex flex-wrap items-center justify-between gap-2 border-b border-base-content/10 bg-base-100/80 backdrop-blur-sm z-10">
+        <div class="flex items-center gap-2">
+          <button type="button" id="btn-play-pause" onclick="togglePlay()" class="btn btn-xs btn-secondary gap-1"><span id="play-icon" class="material-symbols-outlined text-[15px]">pause</span><span id="play-text">Pause</span></button>
+          <span class="badge badge-ghost badge-sm gap-1 hidden sm:inline-flex"><span class="material-symbols-outlined text-[13px] text-success">fiber_manual_record</span>Live</span>
+          <span class="badge badge-outline badge-sm font-mono-code" id="canvas-dim-badge">960 × 440</span>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <div class="join bg-base-200 p-0.5 rounded-lg border border-base-content/10">
+            <button type="button" onclick="setZoom(0.5)" id="zoom-0.5" class="join-item btn btn-xs btn-ghost px-1.5 text-[10px]">50%</button>
+            <button type="button" onclick="setZoom(0.75)" id="zoom-0.75" class="join-item btn btn-xs btn-ghost px-1.5 text-[10px]">75%</button>
+            <button type="button" onclick="setZoom(1)" id="zoom-1" class="join-item btn btn-xs btn-primary px-1.5 text-[10px]">100%</button>
+            <button type="button" onclick="setZoom(1.25)" id="zoom-1.25" class="join-item btn btn-xs btn-ghost px-1.5 text-[10px]">125%</button>
+            <button type="button" onclick="setZoom('fit')" id="zoom-fit" class="join-item btn btn-xs btn-ghost px-1.5 text-[10px]">Fit</button>
+          </div>
+          <button type="button" onclick="copySVGCode()" class="btn btn-xs btn-outline gap-1" title="Copy Animated SVG Code"><span class="material-symbols-outlined text-[14px]">content_copy</span><span class="hidden sm:inline">Copy SVG</span></button>
+        </div>
+      </div>
+      <div id="canvas-stage" aria-label="Canvas stage" class="flex-1 overflow-auto flex items-center justify-center p-4 sm:p-8">
+        <div id="canvas-sizer" class="m-auto w-fit h-fit"><div id="canvas-wrapper" class="card transparent-checker shadow-2xl border border-base-content/10 overflow-hidden origin-top-left"><canvas id="workflow-canvas" class="block" role="img" aria-label="Live preview of the animated workflow diagram"></canvas></div></div>
+      </div>
+    </main>
+  </div>
+  <dialog id="bulk-add-modal" class="modal">
+    <div class="modal-box bg-base-100 border border-base-content/10 space-y-3">
+      <div class="flex items-center justify-between"><h3 class="font-bold text-base flex items-center gap-2"><span class="material-symbols-outlined text-primary">playlist_add</span>Bulk Add Image URLs</h3><button type="button" class="btn btn-sm btn-circle btn-ghost" onclick="document.getElementById('bulk-add-modal').close()">✕</button></div>
+      <p class="text-xs opacity-70">Paste one SVG, PNG, JPEG, WebP, or GIF URL per line.</p>
+      <textarea id="bulk-urls-input" rows="5" placeholder="https://cdn.jsdelivr.net/npm/@thesvg/static@latest/dist/svg/docker/default.svg&#10;https://thesvg.org/icons/kubernetes/default.svg" class="textarea textarea-bordered w-full font-mono-code text-xs"></textarea>
+      <div class="flex items-center gap-2"><label class="text-xs font-semibold shrink-0">Target:</label><select id="bulk-target-select" class="select select-bordered select-sm flex-1"></select></div>
+      <div class="modal-action mt-2"><button type="button" class="btn btn-sm btn-ghost" onclick="document.getElementById('bulk-add-modal').close()">Cancel</button><button type="button" class="btn btn-sm btn-primary" onclick="applyBulkUrls()">Add URLs</button></div>
+    </div>
+    <form method="dialog" class="modal-backdrop"><button>close</button></form>
+  </dialog>
+  <dialog id="gif-progress-modal" class="modal">
+    <div class="modal-box bg-base-100 border border-base-content/10 text-center space-y-4">
+      <span class="material-symbols-outlined text-5xl text-primary animate-pulse">gif_box</span><h3 class="font-bold text-lg">Generating Animated GIF</h3><p id="gif-progress-text" class="text-xs opacity-70">Preparing frames...</p><progress id="gif-progress-bar" aria-label="GIF generation progress" class="progress progress-primary w-full" value="0" max="100"></progress>
+    </div>
+  </dialog>
+  <div id="toast-container" class="toast toast-bottom toast-end z-[200]" aria-live="polite" aria-atomic="false"></div>
+  <noscript><div class="alert alert-warning m-4">FlowGIF Studio needs JavaScript enabled to run.</div></noscript>
+  <script src="app.js"></script>
+</body>
+</html>
