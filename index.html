@@ -85,7 +85,7 @@
             <button type="button" onclick="setZoom(1.25)" id="zoom-1.25" class="join-item btn btn-xs btn-ghost px-1.5 text-[10px]">125%</button>
             <button type="button" onclick="setZoom('fit')" id="zoom-fit" class="join-item btn btn-xs btn-ghost px-1.5 text-[10px]">Fit</button>
           </div>
-          <button type="button" onclick="copyPNG()" class="btn btn-xs btn-outline gap-1" title="Copy PNG snapshot to clipboard"><span class="material-symbols-outlined text-[14px]">photo_camera</span><span class="hidden sm:inline">Copy PNG</span></button>
+          <button type="button" onclick="copyGIF()" class="btn btn-xs btn-outline gap-1" title="Copy animated GIF to clipboard"><span class="material-symbols-outlined text-[14px]">photo_camera</span><span class="hidden sm:inline">Copy GIF</span></button>
           <label class="btn btn-xs btn-outline gap-1" title="Upload local image(s) as new step(s)"><span class="material-symbols-outlined text-[14px]">upload_file</span><span class="hidden sm:inline">Upload</span><input type="file" id="icon-upload-input" accept="image/*" multiple class="hidden" onchange="handleIconUpload(event)" /></label>
           <button type="button" onclick="document.getElementById('shortcuts-modal').showModal()" class="btn btn-xs btn-ghost btn-square" title="Keyboard shortcuts" aria-label="Keyboard shortcuts"><span class="material-symbols-outlined text-[16px]">keyboard</span></button>
           <button type="button" onclick="copySVGCode()" class="btn btn-xs btn-outline gap-1" title="Copy Animated SVG Code"><span class="material-symbols-outlined text-[14px]">content_copy</span><span class="hidden sm:inline">Copy SVG</span></button>
@@ -114,6 +114,6 @@
   <dialog id="shortcuts-modal" class="modal"><div class="modal-box bg-base-100 border border-base-content/10 space-y-3"><div class="flex items-center justify-between"><h3 class="font-bold flex items-center gap-2"><span class="material-symbols-outlined text-primary">keyboard</span>Keyboard Shortcuts</h3><button type="button" class="btn btn-sm btn-circle btn-ghost" onclick="document.getElementById('shortcuts-modal').close()">✕</button></div><table class="table table-xs"><tbody><tr><td><kbd class="kbd kbd-sm">Ctrl/⌘ Z</kbd></td><td>Undo</td></tr><tr><td><kbd class="kbd kbd-sm">Ctrl/⌘ Y</kbd></td><td>Redo</td></tr><tr><td><kbd class="kbd kbd-sm">Space</kbd></td><td>Play / Pause animation</td></tr><tr><td><kbd class="kbd kbd-sm">Ctrl + Wheel</kbd></td><td>Zoom preview in / out</td></tr><tr><td><kbd class="kbd kbd-sm">?</kbd></td><td>Show this shortcuts dialog</td></tr></tbody></table></div><form method="dialog" class="modal-backdrop"><button>close</button></form></dialog>
   <div id="toast-container" class="toast toast-bottom toast-end z-[200]" aria-live="polite" aria-atomic="false"></div>
   <noscript><div class="alert alert-warning m-4">FlowGIF Studio needs JavaScript enabled to run.</div></noscript>
-  <script src="app.js?v=4"></script>
+  <script src="app.js?v=5"></script>
 </body>
 </html>
