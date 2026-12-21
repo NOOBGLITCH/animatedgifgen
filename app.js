@@ -101,3 +101,71 @@ addEventListener("keydown",e=>{const tag=document.activeElement?.tagName;if(["IN
 addEventListener("beforeunload",()=>saveToLocalStorage(true));
 
 function copyGIF(){return exportGIF("clipboard")}
+
+/* ---- Mermaid import ---- */
+function _mermaidSlug(label){return String(label||"").toLowerCase().trim().replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"")}
+function _mermaidIcon(label){const slug=_mermaidSlug(label);return slug?getCdnUrl(slug,"default"):"https://cdn.jsdelivr.net/npm/@thesvg/static@latest/dist/svg/docker/default.svg"}
+function parseMermaid(code){
+  const nodes=new Map(), order=[], edges=[];
+  const palette=["#3b82f6","#a855f7","#f97316","#22c55e","#ef4444","#06b6d4"];
+  let direction="LR";
+  const ensureNode=(id,label,shape)=>{
+    id=String(id||"").trim(); if(!id) return null;
+    if(!nodes.has(id)){nodes.set(id,{id,label:label||id,shape:shape||"[]"});order.push(id);}
+    else if(label){const n=nodes.get(id); if((!n.label||n.label===id)&&label)n.label=label; if(shape&&shape!=="[]")n.shape=shape;}
+    return nodes.get(id);
+  };
+  const parseNodeToken=(tok)=>{
+    tok=String(tok||"").trim().replace(/;$/,""); if(!tok) return null;
+    const m=tok.match(/^([A-Za-z0-9_][\w-]*)\s*(?:\[\[([^\]]*)\]\]|\[([^\]]*)\]|\{\{([^}]*)\}\}|\{([^}]*)\}|\(([^)]*)\)|>"([^"]*)")?/);
+    if(!m) return null;
+    const label=(m[2]||m[3]||m[4]||m[5]||m[6]||m[7]||"").replace(/^["']|["']$/g,"").trim();
+    const shape=m[5]?"{}":m[6]?"()":m[2]?"[[]]":"[]";
+    return ensureNode(m[1],label||m[1],shape);
+  };
+  for(const rawLine of String(code||"").split(/\r?\n/)){
+    let line=rawLine.trim(); if(!line||line.startsWith("%%")) continue;
+    const head=line.match(/^(?:flowchart|graph)\s+([A-Za-z]{2})/i);
+    if(head){direction=head[1].toUpperCase(); continue;}
+    if(/^(subgraph\b|end\b|classDef\b|class\b|style\b|linkStyle\b|direction\b)/i.test(line)) continue;
+    const edgeLabels=[];
+    line=line.replace(/--\s*([^-<>]+?)\s*-->/g,(m,l)=>{edgeLabels.push(l.trim());return " --> ";});
+    line=line.replace(/-\.->|==>|---\s*>?|-->/g," --> ");
+    line=line.replace(/\|([^|]*)\|/g,(m,l)=>{edgeLabels.push(l.trim());return " ";});
+    const parts=line.split("-->").map(x=>x.trim()).filter(Boolean);
+    if(parts.length===0) continue;
+    if(parts.length===1){parseNodeToken(parts[0]); continue;}
+    // chain: collect nodes, edge i uses edgeLabels in order of appearance
+    let prev=null, li=0;
+    for(const part of parts){
+      // a part may contain extra label text before the node id (from -- label -->)
+      const node=parseNodeToken(part.split(/\s{2,}/)[0]);
+      if(!node) continue;
+      if(prev) edges.push({from:prev.id,to:node.id,label:edgeLabels[li++]||""});
+      prev=node;
+    }
+    void li;
+  }
+  if(order.length<2) return null;
+  // BFS order starting from the first node, following edges; append leftovers
+  const adj=new Map(order.map(id=>[id,[]]));
+  edges.forEach(e=>{if(adj.has(e.from)&&adj.has(e.to))adj.get(e.from).push(e.to)});
+  const seen=new Set(), bfs=[];
+  const queue=[order[0]];
+  while(queue.length){const id=queue.shift(); if(seen.has(id))continue; seen.add(id); bfs.push(id); (adj.get(id)||[]).forEach(n=>queue.push(n));}
+  order.forEach(id=>{if(!seen.has(id))bfs.push(id)});
+  const edgeLabel=(a,b)=>{const e=edges.find(x=>x.from===a&&x.to===b);return e?e.label:"next"};
+  const steps=bfs.map((id,i)=>{const n=nodes.get(id);return {id:(crypto.randomUUID?crypto.randomUUID():"m"+Date.now()+i),title:n.label||id,badge:n.shape==="{}"?"Decision":n.shape==="()"?"Process":("Step "+(i+1)),color:palette[i%palette.length],images:[_img(_mermaidIcon(n.label||id))]}});
+  const connections=bfs.slice(0,-1).map((id,i)=>({label:edgeLabel(id,bfs[i+1])}));
+  return {direction,steps,connections};
+}
+function importMermaid(){
+  const input=document.getElementById("mermaid-input");
+  const parsed=parseMermaid(input?input.value:"");
+  if(!parsed){showToast("Could not parse Mermaid code — need at least 2 nodes/arrows.","error");return;}
+  state.steps=parsed.steps; state.connections=parsed.connections;
+  state.layout=(parsed.direction==="TD"||parsed.direction==="TB"||parsed.direction==="BT")?"vertical":"horizontal";
+  input.value=""; document.getElementById("mermaid-modal")?.close();
+  syncLayoutButtons(); pushHistory(); renderSidebar(); applyZoom();
+  showToast(`Imported ${parsed.steps.length} steps from Mermaid (${parsed.direction})`,"success");
+}
