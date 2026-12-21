@@ -55,9 +55,14 @@ class Handler(SimpleHTTPRequestHandler):
         body = self.rfile.read(length) if length else b""
         if parsed.path == "/api/shorten":
             try:
-                wf = json.loads(body or b"{}").get("wf", "")
+                payload = json.loads(body or b"{}")
+                wf = payload.get("wf", "")
                 if not wf: return self._json(400, {"error": "missing wf"})
-                links = load_links(); sid = short_id(links); links[sid] = wf; save_links(links)
+                gif = re.sub(r"[^A-Za-z0-9-_]+", "-", str(payload.get("gif", ""))).strip("-")
+                if gif and not gif.endswith(".gif"): gif += ".gif"
+                links = load_links(); sid = short_id(links)
+                links[sid] = {"wf": wf, "gif": gif} if gif else wf
+                save_links(links)
                 return self._json(200, {"id": sid, "url": f"/r/{sid}"})
             except Exception as e:
                 return self._json(500, {"error": str(e)})
@@ -75,9 +80,27 @@ class Handler(SimpleHTTPRequestHandler):
         path = parsed.path
         if path.startswith("/r/"):
             sid = path[3:].strip("/")
-            wf = load_links().get(sid)
-            if not wf: return self._json(404, {"error": "unknown short link"})
+            if sid.endswith(".gif"): sid = sid[:-4]
+            entry = load_links().get(sid)
+            if not entry: return self._json(404, {"error": "unknown short link"})
+            wf = entry if isinstance(entry, str) else entry.get("wf", "")
+            gif = "" if isinstance(entry, str) else entry.get("gif", "")
             qs = parse_qs(parsed.query)
+            # Direct image: serve the stored GIF bytes (works in <img src=".../r/ID">)
+            if gif and not gif.endswith(".gif"): gif += ".gif"
+            if gif and qs.get("app", [""])[0] != "1":
+                f = GEN_DIR / Path(gif).name
+                if f.exists():
+                    data = f.read_bytes()
+                    self.send_response(200)
+                    self.send_header("Content-Type", "image/gif")
+                    self.send_header("Content-Length", str(len(data)))
+                    self.send_header("Cache-Control", "public, max-age=86400")
+                    if qs.get("dl", [""])[0] == "download":
+                        self.send_header("Content-Disposition", f'attachment; filename="{Path(gif).name}"')
+                    self.end_headers()
+                    self.wfile.write(data)
+                    return
             dl = qs.get("dl", ["gif"])[0]
             self.send_response(302)
             self.send_header("Location", f"/?wf={wf}&dl={dl}")
