@@ -7,7 +7,7 @@ function normalizeImageItem(item){if(typeof item==="string")return{url:item,widt
 const getCdnUrl=(slug,variant)=>`${THESVG_CDN_BASE}/${((slug||"docker").trim().toLowerCase().replace(/[^a-z0-9-_]/g,"")||"docker")}/${(variant||"default").trim()}.svg`;
 function showToast(message,type="info"){const c=document.getElementById("toast-container");if(!c)return;const cls=type==="success"?"alert-success":type==="error"?"alert-error":type==="warning"?"alert-warning":"alert-info";const el=document.createElement("div");el.className=`alert ${cls} py-2 px-3 text-xs font-semibold shadow-lg rounded-xl`;el.textContent=message;c.appendChild(el);setTimeout(()=>el.remove(),2600)}
 function downloadBlob(blob,filename){const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)}
-function sanitizeState(raw){const m={...cloneData(DEFAULT_STATE),...(raw&&typeof raw==="object"?raw:{})};const num=(v,d,min,max)=>{const n=parseFloat(v);return Number.isFinite(n)?Math.min(max,Math.max(min,n)):d};m.title=String(m.title||DEFAULT_STATE.title);m.subtitle=String(m.subtitle||"");m.layout=m.layout==="vertical"?"vertical":"horizontal";m.theme=m.theme==="light"?"light":"dark";for(const [k,d,min,max] of [["titleFontSize",32,12,72],["canvasPadding",48,0,160],["cardWidth",196,90,520],["cardMinHeight",164,60,420],["stepSpacing",92,10,260],["cardRadius",16,0,64],["cardBorderWidth",2.5,0,10],["cardShadowIntensity",14,0,40],["stepTitleFontSize",13,8,32],["badgeFontSize",12,7,30],["arrowLabelFontSize",11.5,7,30],["globalImgSize",64,16,240],["globalImgGap",8,0,64],["arrowThickness",3.4,.5,16],["dashLength",10,2,48],["speed",1,.1,4],["gifQuality",10,1,30],["customWidth",1200,320,2560],["customHeight",675,240,2560]])m[k]=num(m[k],d,min,max);m.gifFps=[10,15,20,24,30].includes(+m.gifFps)?+m.gifFps:15;m.steps=Array.isArray(m.steps)&&m.steps.length>=2?m.steps.slice(0,24).map((st,i)=>({id:st?.id??i+1,title:String(st?.title||`Step ${i+1}`),badge:String(st?.badge||""),color:/^#[0-9a-f]{6}$/i.test(st?.color||"")?st.color:DEFAULT_STATE.steps[i%3].color,images:Array.isArray(st?.images)?st.images.slice(0,12).map(normalizeImageItem):[]})):cloneData(DEFAULT_STATE.steps);m.connections=Array.from({length:Math.max(0,m.steps.length-1)},(_,i)=>({label:String(raw?.connections?.[i]?.label??DEFAULT_STATE.connections[i]?.label??"")}));m.isPlaying=raw?.isPlaying!==false;m.activeTab=["steps","design","animation"].includes(m.activeTab)?m.activeTab:"steps";return m}
+function sanitizeState(raw){const m={...cloneData(DEFAULT_STATE),...(raw&&typeof raw==="object"?raw:{})};const num=(v,d,min,max)=>{const n=parseFloat(v);return Number.isFinite(n)?Math.min(max,Math.max(min,n)):d};m.title=String(m.title||DEFAULT_STATE.title);m.subtitle=String(m.subtitle||"");m.layout=m.layout==="vertical"?"vertical":"horizontal";m.theme=m.theme==="light"?"light":"dark";for(const [k,d,min,max] of [["titleFontSize",32,12,72],["canvasPadding",48,0,160],["cardWidth",196,90,520],["cardMinHeight",164,60,420],["stepSpacing",92,10,260],["cardRadius",16,0,64],["cardBorderWidth",2.5,0,10],["cardShadowIntensity",14,0,40],["stepTitleFontSize",13,8,32],["badgeFontSize",12,7,30],["arrowLabelFontSize",11.5,7,30],["globalImgSize",64,16,240],["globalImgGap",8,0,64],["arrowThickness",3.4,.5,16],["dashLength",10,2,48],["speed",1,.1,4],["gifQuality",10,1,30],["customWidth",1200,320,2560],["customHeight",675,240,2560]])m[k]=num(m[k],d,min,max);m.gifFps=[10,15,20,24,30].includes(+m.gifFps)?+m.gifFps:15;m.steps=Array.isArray(m.steps)&&m.steps.length>=2?m.steps.slice(0,24).map((st,i)=>({id:st?.id??i+1,title:String(st?.title||`Step ${i+1}`),badge:String(st?.badge||""),color:/^#[0-9a-f]{6}$/i.test(st?.color||"")?st.color:DEFAULT_STATE.steps[i%3].color,images:Array.isArray(st?.images)?st.images.slice(0,12).map(normalizeImageItem):[]})):cloneData(DEFAULT_STATE.steps);m.connections=Array.from({length:Math.max(0,m.steps.length-1)},(_,i)=>({label:String(raw?.connections?.[i]?.label??DEFAULT_STATE.connections[i]?.label??"")}));m.isPlaying=raw?.isPlaying!==false;m.activeTab=["steps","design","animation","json"].includes(m.activeTab)?m.activeTab:"steps";return m}
 /* SHARE_URL_HELPERS_START */
 function encodeShareState(obj){const bytes=new TextEncoder().encode(JSON.stringify(obj));let bin="";bytes.forEach(b=>bin+=String.fromCharCode(b));return btoa(bin).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"")}
 function decodeShareState(str){const bin=atob(String(str).replace(/-/g,"+").replace(/_/g,"/"));const bytes=Uint8Array.from(bin,c=>c.charCodeAt(0));return JSON.parse(new TextDecoder().decode(bytes))}
@@ -39,7 +39,7 @@ function animate(ts){if(!lastTimestamp)lastTimestamp=ts;const dt=Math.min(.05,(t
 function syncLayoutButtons(){const h=document.getElementById("btn-layout-horizontal"),v=document.getElementById("btn-layout-vertical");if(h)h.className=`join-item btn btn-xs sm:btn-sm gap-1 ${state.layout==="horizontal"?"btn-primary":"btn-ghost"}`;if(v)v.className=`join-item btn btn-xs sm:btn-sm gap-1 ${state.layout==="vertical"?"btn-primary":"btn-ghost"}`}
 function setLayout(mode){state.layout=mode;syncLayoutButtons();pushHistory();setTimeout(applyZoom,30)}
 function togglePlay(){state.isPlaying=!state.isPlaying;document.getElementById("play-icon").textContent=state.isPlaying?"pause":"play_arrow";document.getElementById("play-text").textContent=state.isPlaying?"Pause":"Play";const bp=document.getElementById("btn-play-pause");bp?.setAttribute("aria-pressed",String(!state.isPlaying));bp?.setAttribute("aria-label",state.isPlaying?"Pause animation":"Play animation")}
-function switchTab(tab){state.activeTab=tab;["steps","design","animation"].forEach(t=>{const el=document.getElementById(`tab-${t}`);if(el){el.className=`tab text-xs font-bold gap-1 px-2 ${t===tab?"tab-active":""}`;el.setAttribute("aria-selected",String(t===tab))}});renderSidebar()}
+function switchTab(tab){state.activeTab=tab;["steps","design","animation","json"].forEach(t=>{const el=document.getElementById(`tab-${t}`);if(el){el.className=`tab text-xs font-bold gap-1 px-2 ${t===tab?"tab-active":""}`;el.setAttribute("aria-selected",String(t===tab))}});renderSidebar()}
 function addStep(title,url,silent=false){const pal=["#3b82f6","#a855f7","#f97316","#22c55e","#ef4444","#06b6d4"],idx=state.steps.length;state.steps.push({id:(crypto.randomUUID?crypto.randomUUID():"s"+Date.now()+Math.floor(Math.random()*1e6)),title:title||`Step ${idx+1}`,badge:`{Stage ${idx+1}}`,color:pal[idx%pal.length],images:[normalizeImageItem(url||"https://cdn.jsdelivr.net/npm/@thesvg/static@latest/dist/svg/docker/default.svg")]});state.connections.push({label:"next"});if(!silent){pushHistory();renderSidebar();showToast("Added new step","success")}}
 function duplicateStep(idx){const o=state.steps[idx];if(!o)return;const c=cloneData(o);c.id=(crypto.randomUUID?crypto.randomUUID():"s"+Date.now());c.title=o.title+" Copy";state.steps.splice(idx+1,0,c);state.connections.splice(idx,0,{label:state.connections[idx]?.label||"next"});pushHistory();renderSidebar();showToast(`Duplicated "${o.title}"`,"success")}
 function removeStep(idx){if(state.steps.length<=2)return showToast("At least 2 steps are required.","error");state.steps.splice(idx,1);if(idx<state.connections.length)state.connections.splice(idx,1);else state.connections.pop();pushHistory();renderSidebar()}
@@ -63,7 +63,7 @@ function addCdnIconAsNewStep(){addStep((state.cdnSlug||"Icon").replace(/[-_]/g,"
 function openBulkModal(){const s=document.getElementById("bulk-target-select");if(s)s.innerHTML=`<option value="new-steps">Create a new step for each URL</option>`+state.steps.map((x,i)=>`<option value="step-${i}">Append to Step ${i+1}: ${escapeAttr(x.title)}</option>`).join("");document.getElementById("bulk-add-modal")?.showModal()}
 function applyBulkUrls(){const input=document.getElementById("bulk-urls-input"),urls=(input?.value||"").split(/\r?\n/).map(u=>u.trim()).filter(Boolean);if(!urls.length)return showToast("Please paste at least one URL.","error");const target=document.getElementById("bulk-target-select").value;if(target==="new-steps"){urls.forEach(u=>{const p=u.split("/");addStep((p[p.length-2]||"Icon").replace(/[-_]/g," ").replace(/\b\w/g,c=>c.toUpperCase()),u,true)});pushHistory();renderSidebar()}else{const idx=parseInt(target.replace("step-",""),10);if(state.steps[idx]){state.steps[idx].images.push(...urls.map(normalizeImageItem));pushHistory();renderSidebar()}}if(input)input.value="";document.getElementById("bulk-add-modal")?.close();showToast(`Added ${urls.length} image URL(s)!`,"success")}
 const rangeRow=(label,min,max,val,key,unit="px",step=1)=>`<div><div class="flex justify-between text-[11px]"><span>${label}</span><span class="font-mono-code text-primary" id="lbl-${key}">${val}${unit}</span></div><input type="range" min="${min}" max="${max}" step="${step}" value="${val}" oninput="setProp('${key}',${step<1?"parseFloat":"parseInt"}(this.value));document.getElementById('lbl-${key}').textContent=this.value+'${unit}';" class="range range-primary range-xs"/></div>`;
-function renderSidebar(){const c=document.getElementById("sidebar-content");if(!c)return;
+function renderSidebar(){const c=document.getElementById("sidebar-content");if(!c)return;if(state.activeTab==="json"){renderJSONTab(c);return;}
 if(state.activeTab==="steps"){const cdnUrl=getCdnUrl(state.cdnSlug,state.cdnVariant);let html=`<div class="card card-compact bg-base-200 border border-primary/30"><div class="card-body gap-2"><div class="flex justify-between"><span class="text-xs font-bold text-primary flex gap-1 items-center"><span class="material-symbols-outlined text-[16px]">bolt</span>thesvg.org CDN Quick-Insert</span><a href="https://thesvg.org/docs/cdn" target="_blank" class="link text-[10px] opacity-70">Docs</a></div><div class="flex gap-2 items-center"><div class="w-10 h-10 rounded-lg bg-base-100 border flex items-center justify-center p-1 shrink-0"><img id="cdn-preview-img" src="${escapeAttr(cdnUrl)}" crossorigin="anonymous" class="w-full h-full object-contain" onerror="this.style.opacity=.25" onload="this.style.opacity=1"/></div><input value="${escapeAttr(state.cdnSlug)}" oninput="state.cdnSlug=this.value;updateCdnPreview()" placeholder="slug (e.g. docker)" class="input input-bordered input-xs flex-1 font-mono-code"/><select onchange="state.cdnVariant=this.value;updateCdnPreview()" class="select select-bordered select-xs">${["default","mono","color","light","dark"].map(v=>`<option ${state.cdnVariant===v?"selected":""}>${v}</option>`).join("")}</select></div><p id="cdn-preview-url" class="text-[10px] font-mono-code opacity-60 truncate">${escapeAttr(cdnUrl)}</p><div class="flex gap-1.5"><select id="cdn-target-step" class="select select-bordered select-xs flex-1">${state.steps.map((s,i)=>`<option value="${i}">Step ${i+1}: ${escapeAttr(s.title)}</option>`).join("")}</select><button class="btn btn-xs btn-outline btn-primary" onclick="addCdnIconToStep()">Add to Step</button><button class="btn btn-xs btn-primary" onclick="addCdnIconAsNewStep()">+ Step</button></div></div></div><div class="flex justify-between items-center pt-1"><span class="text-xs uppercase font-bold opacity-70">Steps (${state.steps.length})</span><div class="flex gap-1.5"><button class="btn btn-xs btn-outline gap-1" onclick="openBulkModal()"><span class="material-symbols-outlined text-[14px]">playlist_add</span>Bulk URLs</button><button class="btn btn-xs btn-primary gap-1" onclick="addStep()"><span class="material-symbols-outlined text-[15px]">add</span>Add Step</button></div></div>`;
 state.steps.forEach((step,idx)=>{const imgs=step.images.map((raw,ii)=>{const it=normalizeImageItem(raw);return `<div class="bg-base-100 rounded-lg p-2 border space-y-1.5"><div class="flex gap-1.5 items-center"><span data-badge-id="${idx}-${ii}" data-img-status-url="${escapeAttr(it.url)}" class="badge badge-xs badge-ghost font-mono-code shrink-0">…</span><input type="url" value="${escapeAttr(it.url)}" oninput="updateStepImageField(${idx},${ii},'url',this.value)" placeholder="https://... (SVG/PNG/JPG/WebP/GIF)" class="input input-bordered input-xs flex-1 font-mono-code text-[11px]"/><button class="btn btn-xs btn-ghost btn-square text-error shrink-0" onclick="removeImageFromStep(${idx},${ii})"><span class="material-symbols-outlined text-[14px]">close</span></button></div><div class="flex flex-wrap gap-1.5 items-center text-[10px]"><span class="opacity-60 font-semibold">Size:</span><input type="number" min="16" max="240" value="${it.width??""}" placeholder="W:${state.globalImgSize}" oninput="updateStepImageField(${idx},${ii},'width',this.value)" class="input input-bordered input-xs w-16 font-mono-code"/><span>×</span><input type="number" min="16" max="240" value="${it.height??""}" placeholder="H:${state.globalImgSize}" oninput="updateStepImageField(${idx},${ii},'height',this.value)" class="input input-bordered input-xs w-16 font-mono-code"/><button class="btn btn-xs btn-ghost px-1 h-5 min-h-0 text-[10px]" onclick="resetStepImageSize(${idx},${ii})">Reset</button><input value="${escapeAttr(it.caption)}" placeholder="Caption (optional)" oninput="updateStepImageField(${idx},${ii},'caption',this.value)" class="input input-bordered input-xs flex-1 min-w-[90px]"/></div></div>`}).join("");
 html+=`<div class="card card-compact bg-base-200 border"><div class="card-body gap-2"><div class="flex justify-between gap-2 items-center"><div class="flex gap-2 items-center min-w-0"><span class="badge badge-sm text-white font-bold border-0" style="background:${escapeAttr(step.color)}">${idx+1}</span><span class="text-xs font-bold truncate">${escapeAttr(step.title||"Untitled")}</span></div><div class="flex gap-0.5 shrink-0"><button class="btn btn-xs btn-ghost btn-square" onclick="moveStep(${idx},-1)" ${idx===0?"disabled":""}><span class="material-symbols-outlined text-[15px]">arrow_upward</span></button><button class="btn btn-xs btn-ghost btn-square" onclick="moveStep(${idx},1)" ${idx===state.steps.length-1?"disabled":""}><span class="material-symbols-outlined text-[15px]">arrow_downward</span></button><button class="btn btn-xs btn-ghost btn-square" onclick="duplicateStep(${idx})"><span class="material-symbols-outlined text-[15px]">content_copy</span></button><input type="color" value="${escapeAttr(step.color)}" oninput="updateStep(${idx},'color',this.value)" class="w-6 h-6 cursor-pointer bg-transparent border-0"/><button class="btn btn-xs btn-ghost btn-square text-error" onclick="removeStep(${idx})"><span class="material-symbols-outlined text-[15px]">delete</span></button></div></div><div class="grid grid-cols-2 gap-2"><input value="${escapeAttr(step.title)}" oninput="updateStep(${idx},'title',this.value)" placeholder="Title" class="input input-bordered input-xs w-full"/><input value="${escapeAttr(step.badge)}" oninput="updateStep(${idx},'badge',this.value)" placeholder="Badge" class="input input-bordered input-xs w-full font-mono-code"/></div><div class="space-y-1.5 pt-1"><div class="flex justify-between"><span class="text-[11px] font-semibold opacity-70">Image Links & Sizes (${step.images.length})</span><button class="btn btn-xs btn-ghost text-primary px-1.5 h-6 min-h-0" onclick="addImageToStep(${idx},'')"><span class="material-symbols-outlined text-[14px]">add_photo_alternate</span>Add URL</button></div>${imgs||`<p class="text-[11px] opacity-50 italic">No images yet.</p>`}</div></div></div>`});
@@ -106,73 +106,6 @@ addEventListener("beforeunload",()=>saveToLocalStorage(true));
 
 function copyGIF(){return exportGIF("clipboard")}
 
-/* ---- Mermaid import ---- */
-function _mermaidSlug(label){return String(label||"").toLowerCase().trim().replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"")}
-function _mermaidIcon(label){const slug=_mermaidSlug(label);return slug?getCdnUrl(slug,"default"):"https://cdn.jsdelivr.net/npm/@thesvg/static@latest/dist/svg/docker/default.svg"}
-function parseMermaid(code){
-  const nodes=new Map(), order=[], edges=[];
-  const palette=["#3b82f6","#a855f7","#f97316","#22c55e","#ef4444","#06b6d4"];
-  let direction="LR";
-  const ensureNode=(id,label,shape)=>{
-    id=String(id||"").trim(); if(!id) return null;
-    if(!nodes.has(id)){nodes.set(id,{id,label:label||id,shape:shape||"[]"});order.push(id);}
-    else if(label){const n=nodes.get(id); if((!n.label||n.label===id)&&label)n.label=label; if(shape&&shape!=="[]")n.shape=shape;}
-    return nodes.get(id);
-  };
-  const parseNodeToken=(tok)=>{
-    tok=String(tok||"").trim().replace(/;$/,""); if(!tok) return null;
-    const m=tok.match(/^([A-Za-z0-9_][\w-]*)\s*(?:\[\[([^\]]*)\]\]|\[([^\]]*)\]|\{\{([^}]*)\}\}|\{([^}]*)\}|\(([^)]*)\)|>"([^"]*)")?/);
-    if(!m) return null;
-    const label=(m[2]||m[3]||m[4]||m[5]||m[6]||m[7]||"").replace(/^["']|["']$/g,"").trim();
-    const shape=m[5]?"{}":m[6]?"()":m[2]?"[[]]":"[]";
-    return ensureNode(m[1],label||m[1],shape);
-  };
-  for(const rawLine of String(code||"").split(/\r?\n/)){
-    let line=rawLine.trim(); if(!line||line.startsWith("%%")) continue;
-    const head=line.match(/^(?:flowchart|graph)\s+([A-Za-z]{2})/i);
-    if(head){direction=head[1].toUpperCase(); continue;}
-    if(/^(subgraph\b|end\b|classDef\b|class\b|style\b|linkStyle\b|direction\b)/i.test(line)) continue;
-    const edgeLabels=[];
-    line=line.replace(/--\s*([^-<>]+?)\s*-->/g,(m,l)=>{edgeLabels.push(l.trim());return " --> ";});
-    line=line.replace(/-\.->|==>|---\s*>?|-->/g," --> ");
-    line=line.replace(/\|([^|]*)\|/g,(m,l)=>{edgeLabels.push(l.trim());return " ";});
-    const parts=line.split("-->").map(x=>x.trim()).filter(Boolean);
-    if(parts.length===0) continue;
-    if(parts.length===1){parseNodeToken(parts[0]); continue;}
-    // chain: collect nodes, edge i uses edgeLabels in order of appearance
-    let prev=null, li=0;
-    for(const part of parts){
-      // a part may contain extra label text before the node id (from -- label -->)
-      const node=parseNodeToken(part.split(/\s{2,}/)[0]);
-      if(!node) continue;
-      if(prev) edges.push({from:prev.id,to:node.id,label:edgeLabels[li++]||""});
-      prev=node;
-    }
-    void li;
-  }
-  if(order.length<2) return null;
-  // BFS order starting from the first node, following edges; append leftovers
-  const adj=new Map(order.map(id=>[id,[]]));
-  edges.forEach(e=>{if(adj.has(e.from)&&adj.has(e.to))adj.get(e.from).push(e.to)});
-  const seen=new Set(), bfs=[];
-  const queue=[order[0]];
-  while(queue.length){const id=queue.shift(); if(seen.has(id))continue; seen.add(id); bfs.push(id); (adj.get(id)||[]).forEach(n=>queue.push(n));}
-  order.forEach(id=>{if(!seen.has(id))bfs.push(id)});
-  const edgeLabel=(a,b)=>{const e=edges.find(x=>x.from===a&&x.to===b);return e?e.label:"next"};
-  const steps=bfs.map((id,i)=>{const n=nodes.get(id);return {id:(crypto.randomUUID?crypto.randomUUID():"m"+Date.now()+i),title:n.label||id,badge:n.shape==="{}"?"Decision":n.shape==="()"?"Process":("Step "+(i+1)),color:palette[i%palette.length],images:[_img(_mermaidIcon(n.label||id))]}});
-  const connections=bfs.slice(0,-1).map((id,i)=>({label:edgeLabel(id,bfs[i+1])}));
-  return {direction,steps,connections};
-}
-function importMermaid(){
-  const input=document.getElementById("mermaid-input");
-  const parsed=parseMermaid(input?input.value:"");
-  if(!parsed){showToast("Could not parse Mermaid code — need at least 2 nodes/arrows.","error");return;}
-  state.steps=parsed.steps; state.connections=parsed.connections;
-  state.layout=(parsed.direction==="TD"||parsed.direction==="TB"||parsed.direction==="BT")?"vertical":"horizontal";
-  input.value=""; document.getElementById("mermaid-modal")?.close();
-  syncLayoutButtons(); pushHistory(); renderSidebar(); applyZoom();
-  showToast(`Imported ${parsed.steps.length} steps from Mermaid (${parsed.direction})`,"success");
-}
 
 async function copyShareURL(){
   try{
@@ -206,3 +139,57 @@ addEventListener("load",()=>{
     else if(dl==="gif")setTimeout(()=>exportGIF(),900);
   }catch(e){console.warn(e)}
 });
+
+/* ---- JSON tab: view / import / export + built-in template JSON ---- */
+function _prettyJSON(obj){return JSON.stringify(obj,null,2)}
+function _templatePayload(key){return sanitizeState({...cloneData(state),...cloneData(TEMPLATES[key]||{})})}
+function renderJSONTab(container){
+  const current=_prettyJSON(state);
+  const tplCards=Object.keys(TEMPLATES).map(key=>{
+    const t=TEMPLATES[key];
+    return `<div class="card card-compact bg-base-200 border"><div class="card-body gap-1.5"><div class="flex items-center justify-between gap-2"><span class="text-xs font-bold flex items-center gap-1"><span class="material-symbols-outlined text-[15px] text-primary">account_tree</span>${escapeAttr(t.title||key)}</span><span class="badge badge-xs badge-ghost font-mono-code">${(t.steps||[]).length} steps</span></div><div class="flex flex-wrap gap-1.5"><button type="button" class="btn btn-xs btn-outline gap-1" onclick="viewTemplateJSON('${key}')"><span class="material-symbols-outlined text-[13px]">visibility</span>View JSON</button><button type="button" class="btn btn-xs btn-ghost gap-1" onclick="copyTemplateJSON('${key}')"><span class="material-symbols-outlined text-[13px]">content_copy</span>Copy JSON</button><button type="button" class="btn btn-xs btn-primary gap-1" onclick="applyTemplate('${key}')"><span class="material-symbols-outlined text-[13px]">download</span>Load Template</button></div></div></div>`;
+  }).join("");
+  container.innerHTML=`
+    <div class="card card-compact bg-base-200 border border-primary/30"><div class="card-body gap-2">
+      <span class="text-xs uppercase tracking-wider font-bold text-primary flex items-center gap-1"><span class="material-symbols-outlined text-[15px]">data_object</span>Current Project JSON (View / Code)</span>
+      <textarea id="json-view" readonly rows="10" spellcheck="false" class="textarea textarea-bordered w-full font-mono-code text-[10px] leading-relaxed">${escapeAttr(current)}</textarea>
+      <div class="flex flex-wrap gap-1.5">
+        <button type="button" class="btn btn-xs btn-outline gap-1" onclick="copyJSONText('json-view')"><span class="material-symbols-outlined text-[13px]">content_copy</span>Copy JSON</button>
+        <button type="button" class="btn btn-xs btn-primary gap-1" onclick="saveProjectJSON()"><span class="material-symbols-outlined text-[13px]">download</span>Download .json</button>
+        <button type="button" class="btn btn-xs btn-ghost gap-1" onclick="renderSidebar()"><span class="material-symbols-outlined text-[13px]">refresh</span>Refresh View</button>
+      </div>
+    </div></div>
+    <div class="card card-compact bg-base-200 border"><div class="card-body gap-2">
+      <span class="text-xs uppercase tracking-wider font-bold text-primary flex items-center gap-1"><span class="material-symbols-outlined text-[15px]">input</span>Import JSON</span>
+      <textarea id="json-import" rows="8" spellcheck="false" placeholder='Paste project JSON here, e.g. {"title":"...","steps":[...]}' class="textarea textarea-bordered w-full font-mono-code text-[10px] leading-relaxed"></textarea>
+      <div class="flex flex-wrap gap-1.5">
+        <button type="button" class="btn btn-xs btn-primary gap-1" onclick="importJSONText()"><span class="material-symbols-outlined text-[13px]">upload</span>Import from Text</button>
+        <button type="button" class="btn btn-xs btn-outline gap-1" onclick="triggerImportJSON()"><span class="material-symbols-outlined text-[13px]">folder_open</span>Load .json File</button>
+      </div>
+    </div></div>
+    <div class="text-xs uppercase tracking-wider font-bold opacity-70 pt-1">Built-in Templates (JSON)</div>
+    ${tplCards}`;
+}
+async function copyJSONText(id){
+  const el=document.getElementById(id); if(!el)return;
+  try{await navigator.clipboard.writeText(el.value);showToast("JSON copied to clipboard!","success")}
+  catch(e){el.select();document.execCommand("copy");showToast("JSON copied to clipboard!","success")}
+}
+function importJSONText(){
+  const el=document.getElementById("json-import");
+  try{
+    const parsed=JSON.parse(el?el.value:"");
+    state=sanitizeState(parsed);
+    pushHistory();syncLayoutButtons();renderSidebar();applyZoom();
+    showToast("JSON imported!","success");
+  }catch(err){console.warn(err);showToast("Invalid JSON — check the code and try again.","error")}
+}
+function viewTemplateJSON(key){
+  const el=document.getElementById("json-import");
+  if(el){el.value=_prettyJSON(_templatePayload(key));el.scrollIntoView({behavior:"smooth",block:"center"});el.focus()}
+  showToast("Template JSON loaded in Import box — click Import from Text to apply.","info");
+}
+async function copyTemplateJSON(key){
+  try{await navigator.clipboard.writeText(_prettyJSON(_templatePayload(key)));showToast("Template JSON copied!","success")}
+  catch(e){showToast("Could not copy template JSON.","error")}
+}
