@@ -152,16 +152,17 @@ function renderJSONTab(container){
   container.innerHTML=`
     <div class="card card-compact bg-base-200 border border-primary/30"><div class="card-body gap-2">
       <span class="text-xs uppercase tracking-wider font-bold text-primary flex items-center gap-1"><span class="material-symbols-outlined text-[15px]">data_object</span>Current Project JSON (View / Code)</span>
-      <textarea id="json-view" readonly rows="10" spellcheck="false" class="textarea textarea-bordered w-full font-mono-code text-[10px] leading-relaxed">${escapeAttr(current)}</textarea>
+      <pre id="json-highlight" class="bg-base-100 border border-base-content/10 rounded-lg p-3 text-[10px] leading-relaxed overflow-auto max-h-72 font-mono-code whitespace-pre">${highlightJSON(current)}</pre>
       <div class="flex flex-wrap gap-1.5">
-        <button type="button" class="btn btn-xs btn-outline gap-1" onclick="copyJSONText('json-view')"><span class="material-symbols-outlined text-[13px]">content_copy</span>Copy JSON</button>
+        <button type="button" class="btn btn-xs btn-outline gap-1" onclick="copyCurrentJSON()"><span class="material-symbols-outlined text-[13px]">content_copy</span>Copy JSON</button>
         <button type="button" class="btn btn-xs btn-primary gap-1" onclick="saveProjectJSON()"><span class="material-symbols-outlined text-[13px]">download</span>Download .json</button>
         <button type="button" class="btn btn-xs btn-ghost gap-1" onclick="renderSidebar()"><span class="material-symbols-outlined text-[13px]">refresh</span>Refresh View</button>
       </div>
     </div></div>
     <div class="card card-compact bg-base-200 border"><div class="card-body gap-2">
       <span class="text-xs uppercase tracking-wider font-bold text-primary flex items-center gap-1"><span class="material-symbols-outlined text-[15px]">input</span>Import JSON</span>
-      <textarea id="json-import" rows="8" spellcheck="false" placeholder='Paste project JSON here, e.g. {"title":"...","steps":[...]}' class="textarea textarea-bordered w-full font-mono-code text-[10px] leading-relaxed"></textarea>
+      <textarea id="json-import" rows="8" spellcheck="false" oninput="updateJSONPreview(this.value)" placeholder='Paste project JSON here, e.g. {"title":"...","steps":[...]}' class="textarea textarea-bordered w-full font-mono-code text-[10px] leading-relaxed"></textarea>
+      <pre id="json-import-preview" class="bg-base-100 border border-base-content/10 rounded-lg p-3 text-[10px] leading-relaxed overflow-auto max-h-56 font-mono-code whitespace-pre opacity-80">// highlighted preview will appear here as you type / paste / view a template</pre>
       <div class="flex flex-wrap gap-1.5">
         <button type="button" class="btn btn-xs btn-primary gap-1" onclick="importJSONText()"><span class="material-symbols-outlined text-[13px]">upload</span>Import from Text</button>
         <button type="button" class="btn btn-xs btn-outline gap-1" onclick="triggerImportJSON()"><span class="material-symbols-outlined text-[13px]">folder_open</span>Load .json File</button>
@@ -186,10 +187,31 @@ function importJSONText(){
 }
 function viewTemplateJSON(key){
   const el=document.getElementById("json-import");
-  if(el){el.value=_prettyJSON(_templatePayload(key));el.scrollIntoView({behavior:"smooth",block:"center"});el.focus()}
+  if(el){el.value=_prettyJSON(_templatePayload(key));updateJSONPreview(el.value);el.scrollIntoView({behavior:"smooth",block:"center"});el.focus()}
   showToast("Template JSON loaded in Import box — click Import from Text to apply.","info");
 }
 async function copyTemplateJSON(key){
   try{await navigator.clipboard.writeText(_prettyJSON(_templatePayload(key)));showToast("Template JSON copied!","success")}
   catch(e){showToast("Could not copy template JSON.","error")}
+}
+
+/* ---- JSON syntax highlighting ---- */
+function highlightJSON(code){
+  const esc=String(code??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+  return esc.replace(/("(?:\.|[^"\\])*")(\s*:)?|\b(true|false|null)\b|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g,(m,str,colon,kw)=>{
+    if(str!==undefined&&colon!==undefined)return `<span class="text-sky-300 font-semibold">${str}</span>${colon}`;
+    if(str!==undefined)return `<span class="text-emerald-300">${str}</span>`;
+    if(kw!==undefined)return `<span class="text-fuchsia-300 font-semibold">${m}</span>`;
+    return `<span class="text-amber-300">${m}</span>`;
+  });
+}
+async function copyCurrentJSON(){
+  try{await navigator.clipboard.writeText(_prettyJSON(state));showToast("JSON copied to clipboard!","success")}
+  catch(e){showToast("Could not copy JSON.","error")}
+}
+function updateJSONPreview(code){
+  const el=document.getElementById("json-import-preview"); if(!el)return;
+  if(!String(code||"").trim()){el.innerHTML="// highlighted preview will appear here as you type / paste / view a template";return}
+  try{JSON.parse(code);el.innerHTML=highlightJSON(JSON.stringify(JSON.parse(code),null,2))}
+  catch(e){el.innerHTML=`<span class="text-error">// invalid JSON: ${escapeAttr(e.message)}</span>`}
 }
