@@ -129,8 +129,8 @@ async function copyDirectSVGLink(){
     return uri;
   }catch(err){console.warn(err);showToast("Could not create direct SVG link.","error")}
 }
-function copyDirectGIFLink(mode="url"){window._gifCopyMode=mode;return exportGIF("link")}
-function copyShortURL(){window._gifCopyMode="short";return exportGIF("link")}
+
+
 /* Auto-download format when opening a shared URL with &dl=svg|gif|png */
 addEventListener("load",()=>{
   try{
@@ -256,3 +256,5 @@ function toggleFullscreen(){
   el.requestFullscreen().then(()=>{setZoom("fit")}).catch(err=>{console.warn(err);showToast("Fullscreen not available here.","warning")});
 }
 document.addEventListener("fullscreenchange",()=>setTimeout(applyZoom,80));
+
+addEventListener("load",()=>{if(window.innerWidth<1024)setTimeout(()=>setZoom("fit"),350)});

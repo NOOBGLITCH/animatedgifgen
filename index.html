@@ -2,7 +2,7 @@
 <html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="description" content="FlowGIF Studio — build animated SVG workflow diagrams and export them as GIF, PNG or animated SVG." />
   <meta name="theme-color" content="#0f172a" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%23fb7185'/%3E%3Ccircle cx='30' cy='50' r='10' fill='white'/%3E%3Ccircle cx='70' cy='50' r='10' fill='white'/%3E%3C/svg%3E" />
@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
   <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/gif.js/0.2.0/gif.js"></script>
-  <style>body{font-family:Inter,sans-serif}.font-mono-code{font-family:"JetBrains Mono",monospace}.material-symbols-outlined{font-variation-settings:"FILL" 0,"wght" 450,"GRAD" 0,"opsz" 24;user-select:none;line-height:1}.studio-grid{background-image:radial-gradient(rgba(255,255,255,.08) 1px,transparent 1px);background-size:20px 20px}.transparent-checker{background-image:conic-gradient(#334155 25%,#1e293b 25% 50%,#334155 50% 75%,#1e293b 75%);background-size:16px 16px}#canvas-stage:fullscreen{background:hsl(var(--b3))}</style>
+  <style>body{font-family:Inter,sans-serif}.font-mono-code{font-family:"JetBrains Mono",monospace}.material-symbols-outlined{font-variation-settings:"FILL" 0,"wght" 450,"GRAD" 0,"opsz" 24;user-select:none;line-height:1}.studio-grid{background-image:radial-gradient(rgba(255,255,255,.08) 1px,transparent 1px);background-size:20px 20px}.transparent-checker{background-image:conic-gradient(#334155 25%,#1e293b 25% 50%,#334155 50% 75%,#1e293b 75%);background-size:16px 16px}#canvas-stage:fullscreen{background:hsl(var(--b3))}@media(max-width:640px){#canvas-stage{padding:.75rem}.navbar{gap:.25rem}}</style>
 </head>
 <body class="bg-base-300 text-base-content h-dvh flex flex-col overflow-hidden">
   <header class="navbar bg-base-100 border-b border-base-content/10 px-3 sm:px-5 min-h-[3.75rem] shrink-0 z-30 gap-2">
@@ -60,13 +60,13 @@
     </div>
   </header>
   <div class="flex-1 flex flex-col lg:flex-row overflow-hidden">
-    <aside id="studio-sidebar" aria-label="Studio configuration" class="w-full lg:w-[390px] xl:w-[420px] bg-base-100 border-b lg:border-b-0 lg:border-r border-base-content/10 flex flex-col shrink-0 max-h-[48vh] lg:max-h-full transition-all duration-200">
+    <aside id="studio-sidebar" aria-label="Studio configuration" class="w-full lg:w-[390px] xl:w-[420px] bg-base-100 border-b lg:border-b-0 lg:border-r border-base-content/10 flex flex-col shrink-0 max-h-[38vh] lg:max-h-full transition-all duration-200">
       <div class="p-2.5 border-b border-base-content/10 shrink-0">
-        <div role="tablist" class="tabs tabs-boxed bg-base-200 p-1">
-          <button type="button" role="tab" id="tab-steps" aria-selected="true" onclick="switchTab('steps')" class="tab tab-active text-xs font-bold gap-1 px-2"><span class="material-symbols-outlined text-[15px]">layers</span>Steps</button>
-          <button type="button" role="tab" id="tab-design" aria-selected="false" onclick="switchTab('design')" class="tab text-xs font-bold gap-1 px-2"><span class="material-symbols-outlined text-[15px]">aspect_ratio</span>Design &amp; Size</button>
-          <button type="button" role="tab" id="tab-animation" aria-selected="false" onclick="switchTab('animation')" class="tab text-xs font-bold gap-1 px-2"><span class="material-symbols-outlined text-[15px]">animation</span>Anim &amp; Export</button>
-          <button type="button" role="tab" id="tab-json" aria-selected="false" onclick="switchTab('json')" class="tab text-xs font-bold gap-1 px-2"><span class="material-symbols-outlined text-[15px]">data_object</span>JSON</button>
+        <div role="tablist" class="tabs tabs-boxed bg-base-200 p-1 overflow-x-auto flex-nowrap">
+          <button type="button" role="tab" id="tab-steps" aria-selected="true" onclick="switchTab('steps')" class="tab tab-active text-[11px] sm:text-xs font-bold gap-1 px-1.5 sm:px-2 whitespace-nowrap"><span class="material-symbols-outlined text-[15px]">layers</span>Steps</button>
+          <button type="button" role="tab" id="tab-design" aria-selected="false" onclick="switchTab('design')" class="tab text-[11px] sm:text-xs font-bold gap-1 px-1.5 sm:px-2 whitespace-nowrap"><span class="material-symbols-outlined text-[15px]">aspect_ratio</span>Design &amp; Size</button>
+          <button type="button" role="tab" id="tab-animation" aria-selected="false" onclick="switchTab('animation')" class="tab text-[11px] sm:text-xs font-bold gap-1 px-1.5 sm:px-2 whitespace-nowrap"><span class="material-symbols-outlined text-[15px]">animation</span>Anim &amp; Export</button>
+          <button type="button" role="tab" id="tab-json" aria-selected="false" onclick="switchTab('json')" class="tab text-[11px] sm:text-xs font-bold gap-1 px-1.5 sm:px-2 whitespace-nowrap"><span class="material-symbols-outlined text-[15px]">data_object</span>JSON</button>
         </div>
       </div>
       <div id="sidebar-content" class="flex-1 overflow-y-auto p-3 space-y-3"></div><div class="px-3 py-1.5 border-t border-base-content/10 text-[10px] opacity-60 font-mono-code shrink-0" id="save-status">Autosave on</div>
@@ -86,9 +86,6 @@
             <button type="button" onclick="setZoom(1.25)" id="zoom-1.25" class="join-item btn btn-xs btn-ghost px-1.5 text-[10px]">125%</button>
             <button type="button" onclick="setZoom('fit')" id="zoom-fit" class="join-item btn btn-xs btn-ghost px-1.5 text-[10px]">Fit</button>
           </div>
-          <button type="button" onclick="copyDirectGIFLink('tag')" class="btn btn-xs btn-outline gap-1" title="Copy an &lt;img&gt; tag with the direct GIF link"><span class="material-symbols-outlined text-[14px]">image</span><span class="hidden sm:inline">IMG Tag</span></button>
-          <button type="button" onclick="copyShortURL()" class="btn btn-xs btn-outline gap-1" title="Copy a short localhost URL for this workflow (downloads GIF)"><span class="material-symbols-outlined text-[14px]">link</span><span class="hidden sm:inline">Short URL</span></button>
-          <button type="button" onclick="copyDirectGIFLink('url')" class="btn btn-xs btn-outline gap-1" title="Copy a direct link to the animated GIF file"><span class="material-symbols-outlined text-[14px]">gif_box</span><span class="hidden sm:inline">GIF Link</span></button>
           <button type="button" onclick="copyPNG()" class="btn btn-xs btn-outline gap-1" title="Copy PNG snapshot to clipboard"><span class="material-symbols-outlined text-[14px]">photo_camera</span><span class="hidden sm:inline">Copy PNG</span></button>
           <button type="button" onclick="copyGIF()" class="btn btn-xs btn-outline gap-1" title="Copy animated GIF to clipboard"><span class="material-symbols-outlined text-[14px]">photo_camera</span><span class="hidden sm:inline">Copy GIF</span></button>
           <label class="btn btn-xs btn-outline gap-1" title="Upload local image(s) as new step(s)"><span class="material-symbols-outlined text-[14px]">upload_file</span><span class="hidden sm:inline">Upload</span><input type="file" id="icon-upload-input" accept="image/*" multiple class="hidden" onchange="handleIconUpload(event)" /></label>
@@ -121,6 +118,6 @@
   <dialog id="shortcuts-modal" class="modal"><div class="modal-box bg-base-100 border border-base-content/10 space-y-3"><div class="flex items-center justify-between"><h3 class="font-bold flex items-center gap-2"><span class="material-symbols-outlined text-primary">keyboard</span>Keyboard Shortcuts</h3><button type="button" class="btn btn-sm btn-circle btn-ghost" onclick="document.getElementById('shortcuts-modal').close()">✕</button></div><table class="table table-xs"><tbody><tr><td><kbd class="kbd kbd-sm">Ctrl/⌘ Z</kbd></td><td>Undo</td></tr><tr><td><kbd class="kbd kbd-sm">Ctrl/⌘ Y</kbd></td><td>Redo</td></tr><tr><td><kbd class="kbd kbd-sm">Space</kbd></td><td>Play / Pause animation</td></tr><tr><td><kbd class="kbd kbd-sm">Ctrl + Wheel</kbd></td><td>Zoom preview in / out</td></tr><tr><td><kbd class="kbd kbd-sm">?</kbd></td><td>Show this shortcuts dialog</td></tr></tbody></table></div><form method="dialog" class="modal-backdrop"><button>close</button></form></dialog>
   <div id="toast-container" class="toast toast-bottom toast-end z-[200]" aria-live="polite" aria-atomic="false"></div>
   <noscript><div class="alert alert-warning m-4">FlowGIF Studio needs JavaScript enabled to run.</div></noscript>
-  <script src="app.js?v=19"></script>
+  <script src="app.js?v=20"></script>
 </body>
 </html>
