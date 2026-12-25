@@ -90,6 +90,7 @@
           <button type="button" onclick="copyGIF()" class="btn btn-xs btn-outline gap-1" title="Copy animated GIF to clipboard"><span class="material-symbols-outlined text-[14px]">photo_camera</span><span class="hidden sm:inline">Copy GIF</span></button>
           <label class="btn btn-xs btn-outline gap-1" title="Upload local image(s) as new step(s)"><span class="material-symbols-outlined text-[14px]">upload_file</span><span class="hidden sm:inline">Upload</span><input type="file" id="icon-upload-input" accept="image/*" multiple class="hidden" onchange="handleIconUpload(event)" /></label>
           <button type="button" onclick="document.getElementById('shortcuts-modal').showModal()" class="btn btn-xs btn-ghost btn-square" title="Keyboard shortcuts" aria-label="Keyboard shortcuts"><span class="material-symbols-outlined text-[16px]">keyboard</span></button>
+          <button type="button" onclick="uploadGIFToPostimages()" class="btn btn-xs btn-outline gap-1" title="Generate GIF and upload to Postimages"><span class="material-symbols-outlined text-[14px] text-success">cloud_upload</span><span class="hidden sm:inline">Upload GIF</span></button>
           <button type="button" onclick="toggleFullscreen()" class="btn btn-xs btn-outline gap-1" title="Fullscreen preview" aria-label="Fullscreen preview"><span class="material-symbols-outlined text-[15px]">fullscreen</span><span class="hidden sm:inline">Fullscreen</span></button>
           <button type="button" onclick="copySVGCode()" class="btn btn-xs btn-outline gap-1" title="Copy Animated SVG Code"><span class="material-symbols-outlined text-[14px]">content_copy</span><span class="hidden sm:inline">Copy SVG</span></button>
         </div>
@@ -115,9 +116,26 @@
     </div>
   </dialog>
   
+  <dialog id="postimages-modal" class="modal"><div class="modal-box bg-base-100 border border-base-content/10 space-y-3 max-w-lg"><div class="flex items-center justify-between"><h3 class="font-bold flex items-center gap-2"><span class="material-symbols-outlined text-primary">cloud_upload</span>Upload GIF to Postimages</h3><button type="button" class="btn btn-sm btn-circle btn-ghost" onclick="document.getElementById('postimages-modal').close()">✕</button></div>
+      <label class="text-xs font-semibold">Postimages API Key <span class="opacity-50 font-normal">(saved only in this browser)</span></label>
+      <div class="flex gap-1.5"><input type="password" id="pi-key-input" autocomplete="off" placeholder="Paste your Postimages API key" class="input input-bordered input-sm flex-1 font-mono-code text-xs"><button type="button" class="btn btn-sm btn-outline" onclick="savePostimagesKey()">Save Key</button></div>
+      <p class="text-[11px] opacity-60" id="pi-status">No key saved yet. Get one at postimages.org → API.</p>
+      <div id="pi-result" class="hidden space-y-2">
+        <img id="pi-preview" class="rounded-lg border border-base-content/10 max-h-44 mx-auto" alt="Uploaded GIF preview">
+        <label class="text-xs font-semibold">Direct GIF URL</label>
+        <input id="pi-url" readonly class="input input-bordered input-sm w-full font-mono-code text-xs">
+        <div class="flex flex-wrap gap-1.5">
+          <button type="button" class="btn btn-xs btn-outline gap-1" onclick="copyPIText('url')"><span class="material-symbols-outlined text-[13px]">link</span>Copy URL</button>
+          <button type="button" class="btn btn-xs btn-outline gap-1" onclick="copyPIText('tag')"><span class="material-symbols-outlined text-[13px]">image</span>Copy &lt;img&gt; Tag</button>
+          <a id="pi-open" href="#" target="_blank" rel="noopener" class="btn btn-xs btn-ghost gap-1"><span class="material-symbols-outlined text-[13px]">open_in_new</span>Open</a>
+          <button type="button" class="btn btn-xs btn-error btn-outline gap-1" onclick="deletePostimages()"><span class="material-symbols-outlined text-[13px]">delete</span>Delete</button>
+        </div>
+      </div>
+      <div class="modal-action mt-1"><button type="button" class="btn btn-sm btn-primary gap-1" onclick="uploadGIFToPostimages(true)"><span class="material-symbols-outlined text-[15px]">cloud_upload</span>Generate &amp; Upload GIF</button></div>
+    </div><form method="dialog" class="modal-backdrop"><button>close</button></form></dialog>
   <dialog id="shortcuts-modal" class="modal"><div class="modal-box bg-base-100 border border-base-content/10 space-y-3"><div class="flex items-center justify-between"><h3 class="font-bold flex items-center gap-2"><span class="material-symbols-outlined text-primary">keyboard</span>Keyboard Shortcuts</h3><button type="button" class="btn btn-sm btn-circle btn-ghost" onclick="document.getElementById('shortcuts-modal').close()">✕</button></div><table class="table table-xs"><tbody><tr><td><kbd class="kbd kbd-sm">Ctrl/⌘ Z</kbd></td><td>Undo</td></tr><tr><td><kbd class="kbd kbd-sm">Ctrl/⌘ Y</kbd></td><td>Redo</td></tr><tr><td><kbd class="kbd kbd-sm">Space</kbd></td><td>Play / Pause animation</td></tr><tr><td><kbd class="kbd kbd-sm">Ctrl + Wheel</kbd></td><td>Zoom preview in / out</td></tr><tr><td><kbd class="kbd kbd-sm">?</kbd></td><td>Show this shortcuts dialog</td></tr></tbody></table></div><form method="dialog" class="modal-backdrop"><button>close</button></form></dialog>
   <div id="toast-container" class="toast toast-bottom toast-end z-[200]" aria-live="polite" aria-atomic="false"></div>
   <noscript><div class="alert alert-warning m-4">FlowGIF Studio needs JavaScript enabled to run.</div></noscript>
-  <script src="app.js?v=22"></script>
+  <script src="app.js?v=23"></script>
 </body>
 </html>

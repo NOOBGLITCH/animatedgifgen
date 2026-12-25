@@ -86,7 +86,7 @@ function exportSVG(){downloadBlob(new Blob([buildSVGString()],{type:"image/svg+x
 async function copySVGCode(){const ta=document.createElement("textarea");ta.value=buildSVGString();ta.style.cssText="position:fixed;opacity:0";document.body.appendChild(ta);ta.select();try{if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(ta.value);showToast("Animated SVG code copied to clipboard!","success")}else{document.execCommand("copy");showToast("Animated SVG code copied to clipboard!","success")}}catch{showToast("Could not copy SVG code.","error")}ta.remove()}
 let gifCancelled=false;function cancelGIF(){gifCancelled=true}
 async function waitForImages(timeout=6000){const urls=[...new Set(state.steps.flatMap(st=>(st.images||[]).map(i=>normalizeImageItem(i).url).filter(Boolean)))];const t0=Date.now();await Promise.allSettled(urls.map(u=>getCachedImage(u).status==="loaded"?Promise.resolve():new Promise(r=>{const iv=setInterval(()=>{const e=imageCache.get(u.trim());if(!e||e.status!=="loading"||Date.now()-t0>timeout){clearInterval(iv);r()}},60)})));if(urls.some(u=>getCachedImage(u).status==="error"))showToast("Some images failed to load — GIF may show placeholders.","warning")}
-async function exportGIF(target="download"){if(window._gifExporting)return;window._gifExporting=true;gifCancelled=false;const btn=document.getElementById("btn-export-gif");if(btn)btn.disabled=true;const modal=document.getElementById("gif-progress-modal"),bar=document.getElementById("gif-progress-bar"),txt=document.getElementById("gif-progress-text");modal.showModal();bar.value=5;txt.textContent="Preparing GIF encoder...";try{await waitForImages();if(gifCancelled)throw new Error("cancelled");const res=await fetch("https://cdnjs.cloudflare.com/ajax/libs/gif.js/0.2.0/gif.worker.js");if(!res.ok)throw new Error("worker "+res.status);const code=await res.text(),workerUrl=URL.createObjectURL(new Blob([code],{type:"application/javascript"})),m=getLayoutMetrics(),oc=document.createElement("canvas");oc.width=m.width;oc.height=m.height;const o=oc.getContext("2d"),fps=Math.max(5,+state.gifFps||15),delay=Math.round(1000/fps),total=Math.max(12,Math.round(fps*(parseFloat(state.gifDuration)||1.6))),gif=new GIF({workers:Math.max(1,Math.min(4,navigator.hardwareConcurrency||2)),quality:+state.gifQuality||10,width:m.width,height:m.height,repeat:state.gifLoop?0:-1,workerScript:workerUrl});for(let f=0;f<total;f++){drawWorkflowFrame(o,(f/total)*(state.effect==="sequential"?state.steps.length:1.5));gif.addFrame(o,{copy:true,delay});bar.value=Math.round(10+f/total*40);if(gifCancelled)throw new Error("cancelled");await new Promise(r=>requestAnimationFrame(r))}txt.textContent=`Encoding ${total} frames @ ${fps} FPS...`;gif.on("progress",p=>bar.value=Math.round(50+p*50));gif.on("finished",async blob=>{URL.revokeObjectURL(workerUrl);window._gifExporting=false;if(btn)btn.disabled=false;if(gifCancelled){modal.close();return showToast("GIF export cancelled.","warning")}modal.close();if(target==="link"){try{const name=fileNameBase()+"-"+Math.random().toString(36).slice(2,8)+".gif";const res=await fetch("/api/upload-gif?name="+encodeURIComponent(name),{method:"POST",headers:{"Content-Type":"image/gif"},body:blob});if(!res.ok)throw new Error("upload "+res.status);const data=await res.json();let url=location.origin+data.url;if(window._gifCopyMode==="short"){const payload={...cloneData(state),isPlaying:true};const sr=await fetch("/api/shorten",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({wf:encodeShareState(payload),gif:data.name})});if(!sr.ok)throw new Error("shorten "+sr.status);const sd=await sr.json();url=location.origin+sd.url}const text=window._gifCopyMode==="tag"?`<img src="${url}" alt="${(state.title||"FlowGIF").replace(/"/g,"")}">`:url;if(navigator.clipboard?.writeText)await navigator.clipboard.writeText(text);showToast(window._gifCopyMode==="short"?"Short direct GIF link copied: "+url:window._gifCopyMode==="tag"?"<img> tag copied: "+url:"Direct GIF link copied: "+url,"success")}catch(err){console.warn(err);downloadBlob(blob,`${fileNameBase()}.gif`);showToast("Server upload not available (run server.py) — downloaded the GIF instead.","warning")}return}if(target==="clipboard"){try{if(!navigator.clipboard?.write)throw new Error("unsupported");await navigator.clipboard.write([new ClipboardItem({"image/gif":blob})]);showToast("Animated GIF copied to clipboard!","success")}catch(err){console.warn(err);downloadBlob(blob,`${fileNameBase()}.gif`);showToast("Clipboard GIF not supported here — downloaded the GIF instead.","warning")}return}downloadBlob(blob,`${fileNameBase()}.gif`);showToast("Animated GIF exported!","success")});gif.render()}catch(err){URL.revokeObjectURL(workerUrl);window._gifExporting=false;if(btn)btn.disabled=false;modal.close();showToast(err.message==="cancelled"?"GIF export cancelled.":"GIF export failed (possible CORS restriction). Try SVG or PNG.",err.message==="cancelled"?"warning":"error")}}
+async function exportGIF(target="download"){if(window._gifExporting)return;window._gifExporting=true;gifCancelled=false;const btn=document.getElementById("btn-export-gif");if(btn)btn.disabled=true;const modal=document.getElementById("gif-progress-modal"),bar=document.getElementById("gif-progress-bar"),txt=document.getElementById("gif-progress-text");modal.showModal();bar.value=5;txt.textContent="Preparing GIF encoder...";try{await waitForImages();if(gifCancelled)throw new Error("cancelled");const res=await fetch("https://cdnjs.cloudflare.com/ajax/libs/gif.js/0.2.0/gif.worker.js");if(!res.ok)throw new Error("worker "+res.status);const code=await res.text(),workerUrl=URL.createObjectURL(new Blob([code],{type:"application/javascript"})),m=getLayoutMetrics(),oc=document.createElement("canvas");oc.width=m.width;oc.height=m.height;const o=oc.getContext("2d"),fps=Math.max(5,+state.gifFps||15),delay=Math.round(1000/fps),total=Math.max(12,Math.round(fps*(parseFloat(state.gifDuration)||1.6))),gif=new GIF({workers:Math.max(1,Math.min(4,navigator.hardwareConcurrency||2)),quality:+state.gifQuality||10,width:m.width,height:m.height,repeat:state.gifLoop?0:-1,workerScript:workerUrl});for(let f=0;f<total;f++){drawWorkflowFrame(o,(f/total)*(state.effect==="sequential"?state.steps.length:1.5));gif.addFrame(o,{copy:true,delay});bar.value=Math.round(10+f/total*40);if(gifCancelled)throw new Error("cancelled");await new Promise(r=>requestAnimationFrame(r))}txt.textContent=`Encoding ${total} frames @ ${fps} FPS...`;gif.on("progress",p=>bar.value=Math.round(50+p*50));gif.on("finished",async blob=>{URL.revokeObjectURL(workerUrl);window._gifExporting=false;if(btn)btn.disabled=false;if(gifCancelled){modal.close();return showToast("GIF export cancelled.","warning")}modal.close();if(target==="postimages"){try{const data=await uploadToPostimages(blob);savePostimagesUpload(data);showPostimagesResult(data);document.getElementById("postimages-modal")?.showModal();try{await navigator.clipboard.writeText(data.url)}catch(e){}showToast("Uploaded to Postimages — direct GIF URL copied!","success")}catch(err){console.warn(err);showToast("Postimages upload failed: "+(err.message||err),"error")}return}if(target==="link"){try{const name=fileNameBase()+"-"+Math.random().toString(36).slice(2,8)+".gif";const res=await fetch("/api/upload-gif?name="+encodeURIComponent(name),{method:"POST",headers:{"Content-Type":"image/gif"},body:blob});if(!res.ok)throw new Error("upload "+res.status);const data=await res.json();let url=location.origin+data.url;if(window._gifCopyMode==="short"){const payload={...cloneData(state),isPlaying:true};const sr=await fetch("/api/shorten",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({wf:encodeShareState(payload),gif:data.name})});if(!sr.ok)throw new Error("shorten "+sr.status);const sd=await sr.json();url=location.origin+sd.url}const text=window._gifCopyMode==="tag"?`<img src="${url}" alt="${(state.title||"FlowGIF").replace(/"/g,"")}">`:url;if(navigator.clipboard?.writeText)await navigator.clipboard.writeText(text);showToast(window._gifCopyMode==="short"?"Short direct GIF link copied: "+url:window._gifCopyMode==="tag"?"<img> tag copied: "+url:"Direct GIF link copied: "+url,"success")}catch(err){console.warn(err);downloadBlob(blob,`${fileNameBase()}.gif`);showToast("Server upload not available (run server.py) — downloaded the GIF instead.","warning")}return}if(target==="clipboard"){try{if(!navigator.clipboard?.write)throw new Error("unsupported");await navigator.clipboard.write([new ClipboardItem({"image/gif":blob})]);showToast("Animated GIF copied to clipboard!","success")}catch(err){console.warn(err);downloadBlob(blob,`${fileNameBase()}.gif`);showToast("Clipboard GIF not supported here — downloaded the GIF instead.","warning")}return}downloadBlob(blob,`${fileNameBase()}.gif`);showToast("Animated GIF exported!","success")});gif.render()}catch(err){URL.revokeObjectURL(workerUrl);window._gifExporting=false;if(btn)btn.disabled=false;modal.close();showToast(err.message==="cancelled"?"GIF export cancelled.":"GIF export failed (possible CORS restriction). Try SVG or PNG.",err.message==="cancelled"?"warning":"error")}}
 addEventListener("load",()=>{if(matchMedia("(prefers-reduced-motion: reduce)").matches){state.isPlaying=false;document.getElementById("play-icon").textContent="play_arrow";document.getElementById("play-text").textContent="Play"}new ResizeObserver(()=>{if(zoomMode==="fit")applyZoom()}).observe(document.getElementById("canvas-stage"));syncLayoutButtons();document.getElementById("btn-play-pause")?.setAttribute("aria-pressed",String(!state.isPlaying));updateUndoRedoButtons();renderSidebar();if(document.fonts?.ready)document.fonts.ready.then(()=>{syncCanvasSize();applyZoom();requestAnimationFrame(animate)});else requestAnimationFrame(animate)});
 
 /* ---- Enhancements: templates, upload, copy PNG, wheel zoom, shortcuts ---- */
@@ -274,3 +274,70 @@ function _wrapLines(c,text,maxW,fontSize,maxLines){
   if(lines.length>=maxLines&&lines[maxLines-1]&&wdt(lines[maxLines-1]+"…")<=maxW)lines[maxLines-1]=lines[maxLines-1]+"…";
   return lines.slice(0,maxLines);
 }
+
+/* ---- Postimages upload ---- */
+const PI_KEY_STORAGE="postimages_api_key",PI_HISTORY_STORAGE="postimages_uploads";
+function getPostimagesKey(){try{return localStorage.getItem(PI_KEY_STORAGE)||""}catch(e){return""}}
+function savePostimagesKey(){
+  const el=document.getElementById("pi-key-input"); const v=el?el.value.trim():"";
+  if(!v)return showToast("Paste your Postimages API key first.","warning");
+  try{localStorage.setItem(PI_KEY_STORAGE,v)}catch(e){}
+  if(el)el.value=""; refreshPostimagesUI();
+  showToast("API key saved in this browser.","success");
+}
+function refreshPostimagesUI(){
+  const st=document.getElementById("pi-status");
+  if(st)st.textContent=getPostimagesKey()?"API key saved. You can generate + upload GIFs now.":"No key saved yet. Get one at postimages.org → API.";
+  try{const h=JSON.parse(localStorage.getItem(PI_HISTORY_STORAGE)||"[]");if(h[0])showPostimagesResult(h[0],true)}catch(e){}
+}
+function savePostimagesUpload(data){
+  try{const h=JSON.parse(localStorage.getItem(PI_HISTORY_STORAGE)||"[]");h.unshift(data);localStorage.setItem(PI_HISTORY_STORAGE,JSON.stringify(h.slice(0,10)))}catch(e){}
+}
+function removePostimagesUpload(deleteUrl){
+  try{const h=JSON.parse(localStorage.getItem(PI_HISTORY_STORAGE)||"[]");localStorage.setItem(PI_HISTORY_STORAGE,JSON.stringify(h.filter(x=>x.delete_url!==deleteUrl)))}catch(e){}
+}
+function showPostimagesResult(data,restore=false){
+  const box=document.getElementById("pi-result"); if(!box||!data)return;
+  box.classList.remove("hidden");
+  const img=document.getElementById("pi-preview"); if(img)img.src=data.url;
+  const inp=document.getElementById("pi-url"); if(inp)inp.value=data.url;
+  const open=document.getElementById("pi-open"); if(open)open.href=data.url;
+  window._piDeleteUrl=data.delete_url||"";
+  if(restore)refreshPostimagesUI._shown=data.url;
+}
+async function copyPIText(kind){
+  const url=document.getElementById("pi-url")?.value||"";
+  const text=kind==="tag"?`<img src="${url}" alt="${(state.title||"FlowGIF").replace(/"/g,"")}">`:url;
+  try{await navigator.clipboard.writeText(text);showToast(kind==="tag"?"<img> tag copied!":"Direct URL copied!","success")}catch(e){showToast("Could not copy.","warning")}
+}
+function deletePostimages(){
+  const url=window._piDeleteUrl||"";
+  if(url)window.open(url,"_blank","noopener");
+  if(url)removePostimagesUpload(url);
+  const box=document.getElementById("pi-result"); if(box)box.classList.add("hidden");
+  showToast(url?"Opened Postimages delete page — confirm deletion there.":"Nothing to delete.","info");
+}
+async function uploadToPostimages(blob){
+  const key=getPostimagesKey();
+  if(!key)throw new Error("API key missing — save it in the Postimages dialog first.");
+  const fd=new FormData();
+  fd.append("file",blob,(fileNameBase()||"flowgif")+".gif");
+  fd.append("key",key); fd.append("format","json"); fd.append("expire","0"); fd.append("adult","0"); fd.append("optsize","0");
+  const res=await fetch("https://api.postimage.org/2/upload",{method:"POST",body:fd});
+  if(!res.ok)throw new Error("Postimages HTTP "+res.status);
+  const data=await res.json();
+  const url=data.url||data.display_url||"";
+  if(!url)throw new Error(data.error||"no URL in response");
+  return {url,display_url:data.display_url||url,delete_url:data.delete_url||"",thumb:data.thumb?.url||""};
+}
+function uploadGIFToPostimages(fromModal=false){
+  if(!getPostimagesKey()){
+    refreshPostimagesUI();
+    document.getElementById("postimages-modal")?.showModal();
+    showToast("Save your Postimages API key first.","warning");
+    return;
+  }
+  document.getElementById("postimages-modal")?.close();
+  return exportGIF("postimages");
+}
+addEventListener("load",()=>setTimeout(refreshPostimagesUI,400));
