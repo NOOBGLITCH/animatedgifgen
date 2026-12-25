@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
   <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/gif.js/0.2.0/gif.js"></script>
-  <style>body{font-family:Inter,sans-serif}.font-mono-code{font-family:"JetBrains Mono",monospace}.material-symbols-outlined{font-variation-settings:"FILL" 0,"wght" 450,"GRAD" 0,"opsz" 24;user-select:none;line-height:1}.studio-grid{background-image:radial-gradient(rgba(255,255,255,.08) 1px,transparent 1px);background-size:20px 20px}.transparent-checker{background-image:conic-gradient(#334155 25%,#1e293b 25% 50%,#334155 50% 75%,#1e293b 75%);background-size:16px 16px}</style>
+  <style>body{font-family:Inter,sans-serif}.font-mono-code{font-family:"JetBrains Mono",monospace}.material-symbols-outlined{font-variation-settings:"FILL" 0,"wght" 450,"GRAD" 0,"opsz" 24;user-select:none;line-height:1}.studio-grid{background-image:radial-gradient(rgba(255,255,255,.08) 1px,transparent 1px);background-size:20px 20px}.transparent-checker{background-image:conic-gradient(#334155 25%,#1e293b 25% 50%,#334155 50% 75%,#1e293b 75%);background-size:16px 16px}#canvas-stage:fullscreen{background:hsl(var(--b3))}</style>
 </head>
 <body class="bg-base-300 text-base-content h-dvh flex flex-col overflow-hidden">
   <header class="navbar bg-base-100 border-b border-base-content/10 px-3 sm:px-5 min-h-[3.75rem] shrink-0 z-30 gap-2">
@@ -93,6 +93,7 @@
           <button type="button" onclick="copyGIF()" class="btn btn-xs btn-outline gap-1" title="Copy animated GIF to clipboard"><span class="material-symbols-outlined text-[14px]">photo_camera</span><span class="hidden sm:inline">Copy GIF</span></button>
           <label class="btn btn-xs btn-outline gap-1" title="Upload local image(s) as new step(s)"><span class="material-symbols-outlined text-[14px]">upload_file</span><span class="hidden sm:inline">Upload</span><input type="file" id="icon-upload-input" accept="image/*" multiple class="hidden" onchange="handleIconUpload(event)" /></label>
           <button type="button" onclick="document.getElementById('shortcuts-modal').showModal()" class="btn btn-xs btn-ghost btn-square" title="Keyboard shortcuts" aria-label="Keyboard shortcuts"><span class="material-symbols-outlined text-[16px]">keyboard</span></button>
+          <button type="button" onclick="toggleFullscreen()" class="btn btn-xs btn-outline gap-1" title="Fullscreen preview" aria-label="Fullscreen preview"><span class="material-symbols-outlined text-[15px]">fullscreen</span><span class="hidden sm:inline">Fullscreen</span></button>
           <button type="button" onclick="copySVGCode()" class="btn btn-xs btn-outline gap-1" title="Copy Animated SVG Code"><span class="material-symbols-outlined text-[14px]">content_copy</span><span class="hidden sm:inline">Copy SVG</span></button>
         </div>
       </div>
@@ -120,6 +121,6 @@
   <dialog id="shortcuts-modal" class="modal"><div class="modal-box bg-base-100 border border-base-content/10 space-y-3"><div class="flex items-center justify-between"><h3 class="font-bold flex items-center gap-2"><span class="material-symbols-outlined text-primary">keyboard</span>Keyboard Shortcuts</h3><button type="button" class="btn btn-sm btn-circle btn-ghost" onclick="document.getElementById('shortcuts-modal').close()">✕</button></div><table class="table table-xs"><tbody><tr><td><kbd class="kbd kbd-sm">Ctrl/⌘ Z</kbd></td><td>Undo</td></tr><tr><td><kbd class="kbd kbd-sm">Ctrl/⌘ Y</kbd></td><td>Redo</td></tr><tr><td><kbd class="kbd kbd-sm">Space</kbd></td><td>Play / Pause animation</td></tr><tr><td><kbd class="kbd kbd-sm">Ctrl + Wheel</kbd></td><td>Zoom preview in / out</td></tr><tr><td><kbd class="kbd kbd-sm">?</kbd></td><td>Show this shortcuts dialog</td></tr></tbody></table></div><form method="dialog" class="modal-backdrop"><button>close</button></form></dialog>
   <div id="toast-container" class="toast toast-bottom toast-end z-[200]" aria-live="polite" aria-atomic="false"></div>
   <noscript><div class="alert alert-warning m-4">FlowGIF Studio needs JavaScript enabled to run.</div></noscript>
-  <script src="app.js?v=18"></script>
+  <script src="app.js?v=19"></script>
 </body>
 </html>
