@@ -318,26 +318,11 @@ function deletePostimages(){
   showToast(url?"Opened Postimages delete page — confirm deletion there.":"Nothing to delete.","info");
 }
 async function uploadToPostimages(blob){
-  const key=getPostimagesKey();
-  if(!key)throw new Error("API key missing — save it in the Postimages dialog first.");
-  const fd=new FormData();
-  fd.append("file",blob,(fileNameBase()||"flowgif")+".gif");
-  fd.append("key",key); fd.append("format","json"); fd.append("expire","0"); fd.append("adult","0"); fd.append("optsize","0");
-  const res=await fetch("https://api.postimage.org/2/upload",{method:"POST",body:fd});
-  if(!res.ok)throw new Error("Postimages HTTP "+res.status);
-  const data=await res.json();
-  const url=data.url||data.display_url||"";
-  if(!url)throw new Error(data.error||"no URL in response");
-  return {url,display_url:data.display_url||url,delete_url:data.delete_url||"",thumb:data.thumb?.url||""};
-}
-function uploadGIFToPostimages(fromModal=false){
-  if(!getPostimagesKey()){
-    refreshPostimagesUI();
-    document.getElementById("postimages-modal")?.showModal();
-    showToast("Save your Postimages API key first.","warning");
-    return;
-  }
+  const res=await fetch("/api/upload-gif",{method:"POST",headers:{"Content-Type":"image/gif"},body:blob});
+  let data={}; try{data=await res.json()}catch(e){}
+  if(!res.ok||!data.url)throw new Error(data.error||("server upload HTTP "+res.status));
+  return {url:data.url,display_url:data.display_url||data.url,delete_url:data.delete_url||"",thumb:data.thumb||""};
+}function uploadGIFToPostimages(){
   document.getElementById("postimages-modal")?.close();
   return exportGIF("postimages");
-}
-addEventListener("load",()=>setTimeout(refreshPostimagesUI,400));
+}addEventListener("load",()=>setTimeout(refreshPostimagesUI,400));
